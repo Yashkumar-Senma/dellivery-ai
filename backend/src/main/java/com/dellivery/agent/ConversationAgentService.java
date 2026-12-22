@@ -20,6 +20,8 @@ import com.dellivery.tms.dto.RtoRequest;
 import com.dellivery.tms.dto.PaymentMode;
 import com.dellivery.tms.dto.PaymentModeRequest;
 import com.dellivery.tms.TmsClientException;
+import com.dellivery.tms.TmsClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -41,12 +43,15 @@ public class ConversationAgentService {
     private final ShipmentRepository shipmentRepository;
     private final ShipmentTimelineRepository timelineRepository;
     private final PersistentTmsActionService tmsActionService;
+    private final TmsClient tmsClient;
+    private final ObjectMapper objectMapper;
         private final Clock clock = Clock.systemUTC();
 
     public ConversationAgentService(ConversationIntentClassifier intentClassifier,
             ConversationRepository conversationRepository, ConversationMessageRepository messageRepository,
             NdrCaseRepository ndrCaseRepository, ShipmentRepository shipmentRepository,
-            ShipmentTimelineRepository timelineRepository, PersistentTmsActionService tmsActionService) {
+            ShipmentTimelineRepository timelineRepository, PersistentTmsActionService tmsActionService,
+            TmsClient tmsClient, ObjectMapper objectMapper) {
         this.intentClassifier = intentClassifier;
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -54,6 +59,8 @@ public class ConversationAgentService {
         this.shipmentRepository = shipmentRepository;
         this.timelineRepository = timelineRepository;
         this.tmsActionService = tmsActionService;
+        this.tmsClient = tmsClient;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -92,6 +99,19 @@ public class ConversationAgentService {
         }
 
         ConversationIntent fastIntent = classifyFastResponse(request.message());
+        String workflow = conversation.getWorkflowStatus();
+        boolean addressWorkflow = "AWAITING_ADDRESS".equals(workflow)
+                || "AWAITING_ADDRESS_CONFIRMATION".equals(workflow);
+        // Address fields must be processed locally before any model call.
+        if (addressWorkflow && (fastIntent == ConversationIntent.REFUSAL
+                || fastIntent == ConversationIntent.PREPAID)) {
+            clearAddress(conversation, now);
+            conversation.setWorkflowStatus("ACTIVE", now);
+        } else if (addressWorkflow || (fastIntent == null
+                && AddressDraft.startsAddressFlow(request.message()))) {
+            return handleAddress(conversation, request, tmsApiKey, fastIntent, now);
+        }
+
         ClassifiedIntent classified = fastIntent == null
                 ? intentClassifier.classify(request.message())
                 : new ClassifiedIntent(fastIntent, null, null);
@@ -214,7 +234,12 @@ public class ConversationAgentService {
         if (existing.isPresent()) {
             return existing.get().getContent();
         }
-        String openingText = openingFor(ndrFor(conversation).getReasonCode());
+        String reason = ndrFor(conversation).getReasonCode();
+        String openingText = openingFor(reason);
+        if (reason != null && reason.toUpperCase(Locale.ROOT).contains("ADDRESS")
+                && "ACTIVE".equals(conversation.getWorkflowStatus()) && !addressAlreadyWritten(conversation)) {
+            conversation.setWorkflowStatus("AWAITING_ADDRESS", clock.instant());
+        }
         messageRepository.save(new ConversationMessageEntity(tenantId, conversationId,
                 openingMessageId, ASSISTANT_ROLE, openingText, "OPENING", clock.instant()));
         return openingText;
@@ -237,8 +262,7 @@ public class ConversationAgentService {
     private String openingFor(String reasonCode) {
         String reason = reasonCode == null ? "" : reasonCode.toUpperCase(Locale.ROOT);
         if (reason.contains("ADDRESS")) {
-            return "Hello! There was an address issue with your delivery. Address correction needs support; "
-                    + "please do not share your full address here yet.";
+            return "Hello! There was an address issue with your delivery. " + addressInstructions();
         }
         if (reason.contains("REFUS") || reason.contains("NOT_ORDER")) {
             return "Hello! The delivery was not accepted. Do you still want the parcel, or would you like to return it?";
@@ -251,6 +275,115 @@ public class ConversationAgentService {
                     + "Would you like another delivery attempt or to switch to prepaid?";
         }
         return "Hello! I can help arrange another delivery attempt. Would you like to choose a date and delivery slot?";
+    }
+
+    private String addressInstructions() {
+        return "Please send your corrected address, city and six-digit pincode; landmark is optional. "
+                + "For example: Address: 12 Example Road; City: Pune; Pincode: 411001; Landmark: near Example Park.";
+    }
+
+    private boolean addressAlreadyWritten(ConversationEntity conversation) {
+        NdrCaseEntity ndr = ndrFor(conversation);
+        return timelineRepository.existsByTenantIdAndShipmentIdAndEventKey(conversation.getTenantId(),
+                ndr.getShipmentId(), "conversation:" + conversation.getId() + ":address:v1");
+    }
+
+    private AddressDraft pendingAddress(ConversationEntity conversation) {
+        return new AddressDraft(conversation.getPendingAddressLine1(), conversation.getPendingAddressCity(),
+                conversation.getPendingAddressPincode(), conversation.getPendingAddressLandmark());
+    }
+
+    private void storeAddress(ConversationEntity conversation, AddressDraft draft, Instant now) {
+        conversation.setPendingAddress(draft.line1(), draft.city(), draft.pincode(), draft.landmark(), now);
+    }
+
+    private void clearAddress(ConversationEntity conversation, Instant now) {
+        storeAddress(conversation, AddressDraft.empty(), now);
+    }
+
+    private AddressDraft existingAddress(ConversationEntity conversation) {
+        String json = shipmentFor(conversation).getAddressData();
+        if (json == null) json = ndrFor(conversation).getAddressData();
+        if (json == null) return AddressDraft.empty();
+        try {
+            var node = objectMapper.readTree(json);
+            return new AddressDraft(node.path("line1").asText(null), node.path("city").asText(null),
+                    node.path("pincode").asText(null), node.path("landmark").asText(null));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            return AddressDraft.empty();
+        }
+    }
+
+    private ConversationMessageResponse handleAddress(ConversationEntity conversation,
+            ConversationMessageRequest request, String apiKey, ConversationIntent fastIntent, Instant now) {
+        if (addressAlreadyWritten(conversation)) {
+            return saveReply(conversation, request, "ADDRESS_ALREADY_UPDATED",
+                    "An address correction was already submitted for this shipment. Please contact support for another change.", now);
+        }
+        boolean confirming = "AWAITING_ADDRESS_CONFIRMATION".equals(conversation.getWorkflowStatus());
+        if (fastIntent == ConversationIntent.REJECT) {
+            clearAddress(conversation, now);
+            conversation.setWorkflowStatus("ACTIVE", now);
+            return saveReply(conversation, request, "REJECTED", "No address change was made.", now);
+        }
+        AddressDraft draft = pendingAddress(conversation);
+        if (confirming && fastIntent == ConversationIntent.CONFIRM) {
+            if (!draft.complete() || !draft.validPincode() || !serviceable(draft.pincode(), apiKey)) {
+                storeAddress(conversation, draft.withPincode(null), now);
+                conversation.setWorkflowStatus("AWAITING_ADDRESS", now);
+                return saveReply(conversation, request, "INVALID_PINCODE",
+                        "The pincode could not be verified as serviceable. Please provide another pincode.", now);
+            }
+            ShipmentEntity shipment = shipmentFor(conversation);
+            var payload = draft.request();
+            tmsActionService.updateAddress(conversation.getTenantId(), shipment.getAwb(), payload,
+                    "conversation-" + conversation.getId() + "-address-v1", apiKey);
+            // Save what was confirmed; no raw address is written to the shipment timeline.
+            shipment.setAddressData(objectMapper.valueToTree(payload).toString());
+            recordTimeline(conversation, "address", "ADDRESS_UPDATED", "Customer confirmed corrected address", now);
+            clearAddress(conversation, now);
+            conversation.setWorkflowStatus("ACTIVE", now);
+            return saveReply(conversation, request, "ADDRESS_UPDATED",
+                    "Your corrected address has been submitted. Would you like to choose a new delivery date and slot?", now);
+        }
+        if (AddressDraft.landmarkOnly(request.message()) && draft.line1() == null) {
+            // A landmark-only correction may use the existing TMS address, but must be read back and confirmed.
+            draft = existingAddress(conversation);
+        }
+        AddressDraft update = AddressDraft.parse(request.message(), draft);
+        draft = draft.merge(update);
+        conversation.setPendingAttempt(null, null, now);
+        storeAddress(conversation, draft, now);
+        conversation.setWorkflowStatus("AWAITING_ADDRESS", now);
+        if (draft.pincode() != null && !draft.validPincode()) {
+            storeAddress(conversation, draft.withPincode(null), now);
+            return saveReply(conversation, request, "INVALID_PINCODE", "Please enter a valid six-digit Indian pincode.", now);
+        }
+        if (draft.line1() == null) {
+            return saveReply(conversation, request, "AWAITING_ADDRESS", addressInstructions(), now);
+        }
+        if (draft.city() == null) {
+            return saveReply(conversation, request, "AWAITING_ADDRESS", "Which city is this address in?", now);
+        }
+        if (draft.pincode() == null) {
+            return saveReply(conversation, request, "AWAITING_ADDRESS", "What is the six-digit pincode?", now);
+        }
+        if (!serviceable(draft.pincode(), apiKey)) {
+            storeAddress(conversation, draft.withPincode(null), now);
+            return saveReply(conversation, request, "INVALID_PINCODE",
+                    "This pincode is invalid or not serviceable. Please provide another pincode.", now);
+        }
+        conversation.setWorkflowStatus("AWAITING_ADDRESS_CONFIRMATION", now);
+        String summary = "Please confirm the corrected address: " + draft.line1() + ", "
+                + draft.city() + " " + draft.pincode()
+                + (draft.landmark() == null ? ". You may add a landmark." : ", landmark: " + draft.landmark() + ".")
+                + " Reply yes to submit or no to cancel.";
+        return saveReply(conversation, request, "AWAITING_ADDRESS_CONFIRMATION", summary, now);
+    }
+
+    private boolean serviceable(String pincode, String apiKey) {
+        var result = apiKey == null ? tmsClient.getPincode(pincode) : tmsClient.getPincode(pincode, apiKey);
+        return result != null && pincode.equals(result.pincode()) && result.valid() && result.serviceable();
     }
 
     private String otherConfirmationPrompt(String workflowStatus) {
@@ -290,6 +423,7 @@ public class ConversationAgentService {
         ShipmentEntity shipment = shipmentFor(conversation);
         // Local suppression is immediate, including when the external API is unavailable.
         shipment.setOptedOut(true);
+        clearAddress(conversation, now);
         conversation.setPendingAttempt(null, null, now);
         conversation.close(now);
         String key = "shipment-" + shipment.getId() + "-opt-out-v1";
@@ -457,8 +591,8 @@ public class ConversationAgentService {
     return null;
 }
     private boolean isStopRequest(String message) {
-        String normalized = message.toLowerCase(Locale.ROOT);
-        return normalized.matches("(?s).*\\b(stop|unsubscribe|opt out|opt-out|quit|end conversation)\\b.*")
+        String normalized = message.toLowerCase(Locale.ROOT).strip();
+        return normalized.matches("(?s)^(?:please\\s+)?(?:stop|unsubscribe|opt out|opt-out|quit|end conversation)(?:[.!]\\s*|\\s+(?:messages|messaging me|contacting me|sending messages|all messages|please))?$")
                 || normalized.contains("बंद करो")
                 || normalized.contains("रोकें")
                 || normalized.contains("मत भेजो")

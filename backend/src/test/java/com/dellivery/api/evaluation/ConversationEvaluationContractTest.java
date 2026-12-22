@@ -250,6 +250,91 @@ class ConversationEvaluationContractTest {
         verify(intentClassifier, times(0)).classify(any());
     }
 
+    @Test
+    void correctedAddressUsesEvaluatorCredentialAndNeverSendsAddressToModel() throws Exception {
+        UUID id = startConversation();
+        when(tmsClient.getPincode("411001", API_KEY))
+                .thenReturn(new com.dellivery.tms.dto.PincodeResponse("411001", true, true));
+        send(id, "Address: 12 Example Road; City: Pune; Pincode: 411001; Landmark: near Central Bus Stop");
+        verify(tmsClient, times(0)).updateAddress(any(), any(), any(), any());
+        send(id, "yes");
+        send(id, "yes");
+        verify(tmsClient, times(1)).updateAddress(eq(awb),
+                eq(new com.dellivery.tms.dto.AddressUpdateRequest("12 Example Road", "near Central Bus Stop", "Pune", "411001")),
+                eq("conversation-" + id + "-address-v1"), eq(API_KEY));
+        verify(tmsClient, times(2)).getPincode("411001", API_KEY);
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void rejectsUnserviceablePinThenAcceptsCorrectedPin() throws Exception {
+        UUID id = startConversation();
+        when(tmsClient.getPincode("123456", API_KEY))
+                .thenReturn(new com.dellivery.tms.dto.PincodeResponse("123456", true, false));
+        when(tmsClient.getPincode("411001", API_KEY))
+                .thenReturn(new com.dellivery.tms.dto.PincodeResponse("411001", true, true));
+        send(id, "Address: 12 Example Road; City: Pune; Pincode: 123456");
+        send(id, "yes");
+        verify(tmsClient, times(0)).updateAddress(any(), any(), any(), any());
+        send(id, "411001");
+        send(id, "yes");
+        verify(tmsClient, times(1)).updateAddress(eq(awb),
+                eq(new com.dellivery.tms.dto.AddressUpdateRequest("12 Example Road", null, "Pune", "411001")),
+                eq("conversation-" + id + "-address-v1"), eq(API_KEY));
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void invalidPincodeFormatDoesNotReachTmsAndRejectionDoesNotWrite() throws Exception {
+        UUID id = startConversation();
+        send(id, "Address: 12 Example Road; City: Pune; Pincode: 123");
+        verify(tmsClient, times(0)).getPincode(any(), any());
+        send(id, "no");
+        verify(tmsClient, times(0)).updateAddress(any(), any(), any(), any());
+    }
+
+    @Test
+    void addressReasonCollectsFieldsOverMultipleMessages() throws Exception {
+        mockAddressNdr();
+        UUID id = startConversation();
+        when(tmsClient.getPincode("411001", API_KEY))
+                .thenReturn(new com.dellivery.tms.dto.PincodeResponse("411001", true, true));
+        send(id, "55 Sample Road");
+        send(id, "Pune");
+        send(id, "411001");
+        send(id, "near Example Park");
+        verify(tmsClient, times(0)).updateAddress(any(), any(), any(), any());
+        send(id, "yes");
+        verify(tmsClient, times(1)).updateAddress(eq(awb),
+                eq(new com.dellivery.tms.dto.AddressUpdateRequest("55 Sample Road", "near Example Park", "Pune", "411001")),
+                eq("conversation-" + id + "-address-v1"), eq(API_KEY));
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void landmarkOnlyUsesExistingAddressAndRequiresConfirmation() throws Exception {
+        mockAddressNdr();
+        UUID id = startConversation();
+        when(tmsClient.getPincode("411001", API_KEY))
+                .thenReturn(new com.dellivery.tms.dto.PincodeResponse("411001", true, true));
+        send(id, "near Central Bus Stop");
+        verify(tmsClient, times(0)).updateAddress(any(), any(), any(), any());
+        send(id, "yes");
+        verify(tmsClient, times(1)).updateAddress(eq(awb),
+                eq(new com.dellivery.tms.dto.AddressUpdateRequest("Old Sample Road", "near Central Bus Stop", "Pune", "411001")),
+                eq("conversation-" + id + "-address-v1"), eq(API_KEY));
+    }
+
+    private void mockAddressNdr() {
+        NdrEventDto event = new NdrEventDto(ndrId, awb, "Evaluation Brand", "WRONG_ADDRESS",
+                "Address issue", 1, OffsetDateTime.parse("2026-12-20T10:00:00Z"), "cod",
+                new BigDecimal("25.00"), objectMapper.createObjectNode(),
+                objectMapper.createObjectNode().put("line1", "Old Sample Road")
+                        .put("city", "Pune").put("pincode", "411001"), objectMapper.createArrayNode());
+        when(tmsClient.getNdrPage("open", 1, 50, awb, API_KEY))
+                .thenReturn(new NdrPage(List.of(event), 1, 50, 1L, null));
+    }
+
     private UUID startConversation() throws Exception {
         String body = objectMapper.writeValueAsString(java.util.Map.of("awb", awb, "tms_api_key", API_KEY));
         String json = mockMvc.perform(post("/api/eval/conversations")

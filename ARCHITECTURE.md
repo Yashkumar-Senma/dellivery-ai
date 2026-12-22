@@ -36,11 +36,11 @@ The frontend and backend are independently buildable projects in one Git reposit
 - Tenant-data repositories deliberately expose only tenant-filtered queries. The local-only tenant registration, count-summary, and manual-ingestion routes are intended for development and are not an authentication layer.
 - `PersistentIdempotencyService` stores tenant-scoped key ownership, action, state, and a SHA-256 fingerprint, never the raw write payload. `PersistentTmsActionService` wraps each TMS write and suppresses completed matching replays.
 - `NdrPollingScheduler` only exists when `DELLIVERY_POLLING_ENABLED=true`; its fixed delay, page size, and single target tenant are configurable. Polling remains off by default because the verified NDR contract does not identify tenant ownership.
-- `ConversationAgentService` persists user/assistant turns, enforces the date → slot → confirmation state machine, handles STOP and confirmations before model classification, and performs only a customer-confirmed TMS reattempt.
+- `ConversationAgentService` persists user/assistant turns, enforces the date → slot → confirmation state machine, handles STOP and confirmations before model classification, performs customer-confirmed reattempt, RTO, prepaid and address-update actions, and records their outcomes. Address parsing is local and pincode serviceability is verified using the TMS.
 - `ConversationMessageEntity` stores messages under a composite tenant/conversation relation and unique client message IDs for replay. `ConversationEntity` now stores workflow state and pending date/slot.
 - `BedrockConversationIntentClassifier` requests multilingual intent/date/slot JSON from Bedrock. Customer text is JSON-escaped in its prompt and invalid model output fails closed to `OTHER`; write safety does not depend on the classifier's confirmation output.
-- The local evaluation routes are `POST /api/evaluation/conversations/{id}/messages` and `GET /api/evaluation/conversations/{id}?tenantId=...`. Tenant ID is required and all repository lookups are tenant-scoped; routes are disabled outside `local` because user auth is not part of this phase.
-- Spring AI 1.1.0 is pinned through its BOM for dependency compatibility; the conversation agent is limited to the initial reattempt workflow.
+- The exact evaluation routes are `POST /api/eval/conversations` with `awb` and `tms_api_key`, and `POST /api/eval/conversations/{id}/messages` with `text`. Routes are default-disabled and enabled via `EVAL_ENABLED=true`; the evaluation encryption secret protects stored TMS credentials. They are a test interface, not general customer or ops authentication.
+- Spring AI 1.1.0 is pinned through its BOM for dependency compatibility; the agent separates model-based classification and deterministic write authorization.
 - Spring AI Bedrock Converse is configured for the global Claude Haiku 4.5 inference profile (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) and the `AWS_REGION` environment value (default `us-east-1`). The AWS SDK default credential provider chain supplies credentials; no static key configuration is set.
 - `BedrockAiService` calls the Spring AI `ChatModel` and avoids logging prompt/response values. The local-only `POST /api/dev/ai/test` performs one real invocation and is explicitly chargeable; automated tests replace the service/model with mocks and do not call AWS.
 
@@ -59,9 +59,9 @@ The frontend and backend are independently buildable projects in one Git reposit
 - `TenantService` registers/reactivates a tenant; `TenantSummaryService` provides tenant-filtered aggregate counts.
 - `PersistentIdempotencyService` fingerprints and persists stable key usage; `PersistentTmsActionService` applies it to TMS write operations.
 - `NdrPollingScheduler` is an opt-in fixed-delay poller for one configured tenant and never logs exception details.
-- `ConversationAgentService` is the persisted conversation state machine and invokes only the reattempt write after affirmative confirmation.
+- `ConversationAgentService` is the persisted conversation state machine and requires deterministic confirmation for mutations other than opt-out.
 - `ConversationIntentClassifier` abstracts multilingual classification; `BedrockConversationIntentClassifier` uses `BedrockAiService` and fails closed on malformed output.
-- `ConversationEvaluationController` provides the tenant-scoped, local-only evaluation message/history contract.
+- `ConversationEvaluationController` provides the env-gated exact evaluator start/message contract.
 - `BedrockAiProperties` binds the selected Bedrock model profile; `BedrockAiService` wraps Spring AI's configured Bedrock Converse `ChatModel`.
 - `AiDevController` is local-profile-only and exposes the explicit connectivity invocation; request validation limits prompt length and its error responses do not leak AWS exception details.
 
@@ -78,4 +78,4 @@ The frontend and backend are independently buildable projects in one Git reposit
 
 ## Explicitly out of scope
 
-Only reattempt conversation handling is included; other NDR outcomes and the operational dashboard remain out of scope. Polling is disabled by default and currently targets one configured tenant because the verified TMS feed does not carry a tenant identifier. The TMS rate limiter remains in-process; multi-instance deployments need shared rate-limit coordination to enforce one fleet-wide quota. Evaluation/local development endpoints must not be exposed in production until authentication/authorization is added.
+Reattempt, RTO, prepaid and address correction are implemented in the backend, but actual success must be verified with live sandbox tests. Localized response templates, reminders, broad PII masking and the operational dashboard remain incomplete. Polling is disabled by default and currently targets one configured tenant because the verified TMS feed does not carry a tenant identifier. The TMS rate limiter remains in-process; multi-instance deployments need shared rate-limit coordination to enforce one fleet-wide quota. Development endpoints must remain disabled in production. Enable only the required test hooks for the evaluation deployment; normal user-facing interfaces require authentication and appropriate authorization.

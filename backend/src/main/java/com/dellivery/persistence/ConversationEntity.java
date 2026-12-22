@@ -36,6 +36,15 @@ public class ConversationEntity {
     @Column(name = "pending_attempt_slot", length = 16)
     private String pendingAttemptSlot;
 
+    @Column(name = "pending_address_line1", length = 500)
+    private String pendingAddressLine1;
+    @Column(name = "pending_address_city", length = 500)
+    private String pendingAddressCity;
+    @Column(name = "pending_address_pincode", length = 500)
+    private String pendingAddressPincode;
+    @Column(name = "pending_address_landmark", length = 500)
+    private String pendingAddressLandmark;
+
     @Column(name = "tms_credential_ciphertext", columnDefinition = "text")
     private String tmsCredentialCiphertext;
 
@@ -73,6 +82,17 @@ public class ConversationEntity {
     public void setPendingAttempt(LocalDate date, String slot, Instant now) {
         this.pendingAttemptDate = date;
         this.pendingAttemptSlot = slot;
+        this.updatedAt = now;
+    }
+    public String getPendingAddressLine1() { return pendingAddressLine1; }
+    public String getPendingAddressCity() { return pendingAddressCity; }
+    public String getPendingAddressPincode() { return pendingAddressPincode; }
+    public String getPendingAddressLandmark() { return pendingAddressLandmark; }
+    public void setPendingAddress(String line1, String city, String pincode, String landmark, Instant now) {
+        this.pendingAddressLine1 = line1;
+        this.pendingAddressCity = city;
+        this.pendingAddressPincode = pincode;
+        this.pendingAddressLandmark = landmark;
         this.updatedAt = now;
     }
     public Instant getCreatedAt() { return createdAt; }
