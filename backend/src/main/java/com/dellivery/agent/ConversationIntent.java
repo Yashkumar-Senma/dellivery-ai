@@ -5,5 +5,8 @@ public enum ConversationIntent {
     CONFIRM,
     REJECT,
     STOP,
+    REFUSAL,
+    PREPAID,
+    ABUSE,
     OTHER
 }

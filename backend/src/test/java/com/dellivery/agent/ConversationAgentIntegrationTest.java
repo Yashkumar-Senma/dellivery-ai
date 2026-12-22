@@ -86,7 +86,8 @@ class ConversationAgentIntegrationTest {
 
     @Test
         void persistsHistoryCollectsDateAndSlotThenWritesOnlyAfterConfirmationOnce() throws Exception {
-        LocalDate date = LocalDate.now().plusDays(2);
+        LocalDate date = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(2);
+        if (date.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) date = date.plusDays(1);
         when(intentClassifier.classify("Please try delivery again")).thenReturn(
                 new ClassifiedIntent(ConversationIntent.REATTEMPT, date, "afternoon"));
 
@@ -120,14 +121,15 @@ class ConversationAgentIntegrationTest {
         void validatesDateAndSlotAndNeverWritesWithoutConfirmation() throws Exception {
         when(intentClassifier.classify("Try again"))
                 .thenReturn(new ClassifiedIntent(ConversationIntent.REATTEMPT,
-                        LocalDate.now().minusDays(1), "night"));
+                        LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).minusDays(1), "night"));
         ConversationMessageResponse response = agentService.handleMessage(conversationId,
                 new ConversationMessageRequest(tenantId, "date-invalid", "Try again"));
         assertThat(response.action()).isEqualTo("INVALID_DATE");
         assertThat(response.workflowStatus()).isEqualTo("AWAITING_DATE");
         verify(tmsClient, times(0)).reattempt(any(), any(), any());
 
-        LocalDate validDate = LocalDate.now().plusDays(3);
+        LocalDate validDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(3);
+        if (validDate.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) validDate = validDate.minusDays(1);
         when(intentClassifier.classify("Tomorrow afternoon"))
                 .thenReturn(new ClassifiedIntent(ConversationIntent.REATTEMPT, validDate, "night"));
         response = agentService.handleMessage(conversationId,
@@ -138,7 +140,7 @@ class ConversationAgentIntegrationTest {
     }
 
     @Test
-    void stopClosesConversationAndDoesNotCallBedrockOrTms() {
+    void stopClosesConversationAndWritesOptOutWithoutCallingBedrockOrReattempt() {
         ConversationMessageResponse response = agentService.handleMessage(conversationId,
                 new ConversationMessageRequest(tenantId, "stop-message", "STOP"));
         assertThat(response.action()).isEqualTo("STOP");
@@ -146,11 +148,14 @@ class ConversationAgentIntegrationTest {
                 .isEqualTo("CLOSED");
         verify(intentClassifier, times(0)).classify(any());
         verify(tmsClient, times(0)).reattempt(any(), any(), any());
+        var shipment = shipmentRepository.findByTenantIdAndAwb(tenantId, awb).orElseThrow();
+        assertThat(shipment.getOptedOut()).isTrue();
+        verify(tmsClient).optOut(awb, "shipment-" + shipment.getId() + "-opt-out-v1");
     }
 
     @Test
     void replayingSameMessageIdReturnsStoredAssistantReplyWithoutReprocessing() {
-        LocalDate date = LocalDate.now().plusDays(4);
+        LocalDate date = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(4);
         when(intentClassifier.classify("Please reattempt"))
                 .thenReturn(new ClassifiedIntent(ConversationIntent.REATTEMPT, date, "morning"));
         ConversationMessageRequest request = new ConversationMessageRequest(tenantId, "stable-message-1", "Please reattempt");

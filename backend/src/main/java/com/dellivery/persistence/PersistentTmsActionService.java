@@ -36,23 +36,54 @@ public class PersistentTmsActionService {
     }
 
     public boolean updateAddress(String tenantId, String awb, AddressUpdateRequest request, String idempotencyKey) {
+        return updateAddress(tenantId, awb, request, idempotencyKey, null);
+    }
+
+    public boolean updateAddress(String tenantId, String awb, AddressUpdateRequest request,
+            String idempotencyKey, String apiKey) {
         return idempotencyService.execute(tenantId, idempotencyKey, "ADDRESS", request,
-                () -> tmsClient.updateAddress(awb, request, idempotencyKey));
+                () -> {
+                    if (apiKey == null) tmsClient.updateAddress(awb, request, idempotencyKey);
+                    else tmsClient.updateAddress(awb, request, idempotencyKey, apiKey);
+                });
     }
 
     public boolean updatePaymentMode(String tenantId, String awb,
             PaymentModeRequest request, String idempotencyKey) {
+        return updatePaymentMode(tenantId, awb, request, idempotencyKey, null);
+    }
+
+    public boolean updatePaymentMode(String tenantId, String awb,
+            PaymentModeRequest request, String idempotencyKey, String apiKey) {
         return idempotencyService.execute(tenantId, idempotencyKey, "PAYMENT_MODE", request,
-                () -> tmsClient.updatePaymentMode(awb, request, idempotencyKey));
+                () -> {
+                    if (apiKey == null) tmsClient.updatePaymentMode(awb, request, idempotencyKey);
+                    else tmsClient.updatePaymentMode(awb, request, idempotencyKey, apiKey);
+                });
     }
 
     public boolean markRto(String tenantId, String awb, RtoRequest request, String idempotencyKey) {
+        return markRto(tenantId, awb, request, idempotencyKey, null);
+    }
+
+    public boolean markRto(String tenantId, String awb, RtoRequest request,
+            String idempotencyKey, String apiKey) {
         return idempotencyService.execute(tenantId, idempotencyKey, "RTO", request,
-                () -> tmsClient.markRto(awb, request, idempotencyKey));
+                () -> {
+                    if (apiKey == null) tmsClient.markRto(awb, request, idempotencyKey);
+                    else tmsClient.markRto(awb, request, idempotencyKey, apiKey);
+                });
     }
 
     public boolean optOut(String tenantId, String awb, String idempotencyKey) {
+        return optOut(tenantId, awb, idempotencyKey, null);
+    }
+
+    public boolean optOut(String tenantId, String awb, String idempotencyKey, String apiKey) {
         return idempotencyService.execute(tenantId, idempotencyKey, "OPT_OUT", java.util.Map.of(),
-                () -> tmsClient.optOut(awb, idempotencyKey));
+                () -> {
+                    if (apiKey == null) tmsClient.optOut(awb, idempotencyKey);
+                    else tmsClient.optOut(awb, idempotencyKey, apiKey);
+                });
     }
 }

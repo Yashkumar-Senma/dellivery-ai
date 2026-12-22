@@ -39,7 +39,13 @@ String prompt = """
         Today's date is %s in the Asia/Kolkata timezone.
 
         Classify the message into one intent:
-        REATTEMPT or OTHER.
+        REATTEMPT, REFUSAL, PREPAID, ABUSE or OTHER.
+        REFUSAL means explicitly rejecting the parcel, requesting return,
+        or denying having ordered it; not merely declining a delivery slot.
+        PREPAID means requesting to switch from cash on delivery to prepaid.
+        ABUSE means abusive insults or threats, not ordinary frustration.
+        OTHER includes questions, refund requests, and ambiguous messages.
+        Do not output CONFIRM, REJECT or STOP; the application handles those.
 
         Extract the requested delivery date in YYYY-MM-DD format.
         Resolve relative dates using today's date.
