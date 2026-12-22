@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: Dellivery AI
+  ai:
+    model:
+      chat: bedrock-converse
+    bedrock:
+      aws:
+        region: ${AWS_REGION:us-east-1}
+      converse:
+        chat:
+          model: ${dellivery.ai.bedrock.model}
+          max-tokens: 512
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+
+server:
+  port: 8080
+
+dellivery:
+  eval:
+    enabled: ${EVAL_ENABLED:false}
+    encryption-key: ${EVAL_ENCRYPTION_KEY:}
+  ai:
+    bedrock:
+      model: ${BEDROCK_MODEL_ID:global.anthropic.claude-haiku-4-5-20251001-v1:0}
+  tms:
+    base-url: ${TMS_BASE_URL:https://d2fx6o52qv8n2b.cloudfront.net}
+    api-key: ${TMS_API_KEY:}
+    connect-timeout: 3s
+    read-timeout: 10s
+    max-retries: 3
+    initial-backoff: 200ms
+    max-backoff: 2s
+    max-requests-per-window: 30
+    request-window: 60s
+    jitter-factor: 0.2
+  ingestion:
+    polling:
+      enabled: ${DELLIVERY_POLLING_ENABLED:false}
+      fixed-delay: ${DELLIVERY_POLLING_DELAY:PT5M}
+      page-size: ${DELLIVERY_POLLING_PAGE_SIZE:50}
+      tenant-id: ${DELLIVERY_POLLING_TENANT_ID:}

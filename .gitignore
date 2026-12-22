@@ -1,0 +1,41 @@
+# Environment and local secrets
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+**/target/
+*.class
+*.log
+
+# Node / Vite
+**/node_modules/
+**/dist/
+**/.vite/
+npm-debug.log*
+
+# IDE and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+# Local AI chat history
+chat.json
+
+# Local Bedrock test files
+bedrock-test.json
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Build outputs
+target/
+node_modules/
+dist/
+
+# Local datasets and archives
+*.zip
+*.log

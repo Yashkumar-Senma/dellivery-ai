@@ -1,0 +1,80 @@
+{
+  "properties": [
+    {
+      "name": "dellivery.ai.bedrock.model",
+      "type": "java.lang.String",
+      "description": "Bedrock model or inference profile ID used by the local AI connectivity endpoint.",
+      "sourceType": "com.dellivery.ai.BedrockAiProperties"
+    },
+    {
+      "name": "dellivery.tms.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL for the Dellivery TMS API.",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.api-key",
+      "type": "java.lang.String",
+      "description": "Bearer credential for the Dellivery TMS API. Keep it in environment configuration.",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.connect-timeout",
+      "type": "java.time.Duration",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.read-timeout",
+      "type": "java.time.Duration",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.max-retries",
+      "type": "java.lang.Integer",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.initial-backoff",
+      "type": "java.time.Duration",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.max-backoff",
+      "type": "java.time.Duration",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.max-requests-per-window",
+      "type": "java.lang.Integer",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.request-window",
+      "type": "java.time.Duration",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.tms.jitter-factor",
+      "type": "java.lang.Double",
+      "sourceType": "com.dellivery.tms.TmsProperties"
+    },
+    {
+      "name": "dellivery.ingestion.polling.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Enables scheduled NDR ingestion; disabled by default."
+    },
+    {
+      "name": "dellivery.ingestion.polling.fixed-delay",
+      "type": "java.time.Duration"
+    },
+    {
+      "name": "dellivery.ingestion.polling.page-size",
+      "type": "java.lang.Integer"
+    },
+    {
+      "name": "dellivery.ingestion.polling.tenant-id",
+      "type": "java.lang.String",
+      "description": "Single tenant owner for the TMS NDR feed."
+    }
+  ]
+}

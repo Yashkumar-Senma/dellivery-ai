@@ -1,0 +1,108 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #202b25;
+  background: #f5f6f2;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --ink: #202b25;
+  --muted: #788078;
+  --green: #2f7b55;
+  --line: #e2e5df;
+}
+
+* { box-sizing: border-box; }
+body { min-width: 320px; min-height: 100vh; margin: 0; }
+a { color: inherit; text-decoration: none; }
+
+.page-shell {
+  width: min(1440px, 100%);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 0 7.15%;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  height: 94px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 11px; font: 800 19px Manrope, sans-serif; letter-spacing: -0.8px; }
+.brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px 9px 9px 3px; background: var(--green); color: #fff; font: 800 23px Manrope, sans-serif; }
+.brand-light { color: #8c958c; font-weight: 500; }
+.foundation-tag, .eyebrow, .visual-label, .visual-index, .footer { font-family: 'DM Mono', monospace; letter-spacing: 1.05px; }
+.foundation-tag { display: flex; align-items: center; gap: 8px; color: #687269; font-size: 10px; }
+.tag-dot { width: 6px; height: 6px; border-radius: 50%; background: #91bda0; }
+
+.hero { flex: 1; min-height: 650px; display: grid; grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: 4%; padding: 70px 0 82px; }
+.hero-copy { position: relative; z-index: 1; }
+.eyebrow { display: flex; align-items: center; gap: 10px; color: #718077; font-size: 9px; font-weight: 500; }
+.eyebrow-line { width: 26px; height: 1px; background: #78a187; }
+h1 { margin: 27px 0 22px; color: var(--ink); font: 600 clamp(45px, 5.1vw, 72px)/1.07 Manrope, sans-serif; letter-spacing: -4px; }
+h1 span { color: var(--green); }
+.intro { max-width: 440px; margin: 0; color: #768078; font-size: 15px; line-height: 1.85; }
+.connection-card { width: min(390px, 100%); min-height: 67px; margin-top: 40px; padding: 13px 15px; display: flex; align-items: center; gap: 12px; border: 1px solid #e1e6df; border-radius: 7px; background: rgba(255,255,255,.72); box-shadow: 0 8px 26px rgba(37, 61, 43, .035); }
+.connection-indicator { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #d7a64e; box-shadow: 0 0 0 4px #f7f0e2; }
+.connection-card.online .connection-indicator { background: #44956a; box-shadow: 0 0 0 4px #e6f2e9; }
+.connection-card.offline .connection-indicator { background: #c56056; box-shadow: 0 0 0 4px #f8e9e7; }
+.connection-copy { display: grid; gap: 4px; }
+.connection-copy strong { color: #36463b; font-size: 12px; font-weight: 600; }
+.connection-copy small { color: #919990; font: 10px 'DM Mono', monospace; }
+.connection-arrow { margin-left: auto; color: #8b988c; font-size: 15px; }
+
+.visual { min-height: 460px; position: relative; display: grid; place-items: center; overflow: hidden; }
+.visual::before { content: ''; position: absolute; width: 380px; height: 380px; border-radius: 50%; background: radial-gradient(circle, rgba(224, 235, 222, .8), rgba(245, 246, 242, 0) 69%); }
+.orbit { position: absolute; border: 1px solid rgba(81, 126, 91, .16); border-radius: 50%; }
+.orbit-outer { width: min(390px, 82vw); aspect-ratio: 1; }
+.orbit-inner { width: min(275px, 62vw); aspect-ratio: 1; border-style: dashed; border-color: rgba(81, 126, 91, .23); }
+.orbit-core { width: 142px; height: 142px; z-index: 1; border: 1px solid rgba(82, 130, 94, .22); border-radius: 50%; background: rgba(255,255,255,.78); box-shadow: 0 15px 48px rgba(54, 91, 61, .10), inset 0 0 0 8px rgba(233, 241, 231, .7); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.core-symbol { height: 30px; display: flex; align-items: center; gap: 4px; }
+.core-symbol span { width: 5px; border-radius: 5px; background: #4a8b61; }
+.core-symbol span:nth-child(1) { height: 13px; opacity: .58; }
+.core-symbol span:nth-child(2) { height: 25px; }
+.core-symbol span:nth-child(3) { height: 18px; opacity: .76; }
+.core-caption { color: #78867a; font: 8px/1.5 'DM Mono', monospace; letter-spacing: 1.2px; text-align: center; }
+.orbit-node { position: absolute; z-index: 2; width: 45px; height: 45px; display: grid; place-items: center; border: 1px solid #e1e8df; border-radius: 13px; background: #fff; box-shadow: 0 7px 20px rgba(45, 70, 50, .07); }
+.node-icon { color: #4a8a60; font-size: 18px; }
+.node-top { top: 62px; left: calc(50% - 22px); }
+.node-right { right: 7%; top: calc(50% - 22px); }
+.node-bottom { bottom: 62px; left: calc(50% - 22px); }
+.node-bottom .node-icon { font-size: 15px; }
+.visual-label { position: absolute; color: #9da69d; font-size: 8px; }
+.label-top { top: 38px; left: 50%; transform: translateX(40px); }
+.label-bottom { bottom: 39px; right: 13%; }
+.visual-index { position: absolute; left: 4%; bottom: 8%; color: #506d57; font-size: 9px; }
+.visual-index span { color: #a0a9a0; }
+
+.footer { height: 73px; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); color: #89928a; font-size: 8px; }
+.footer-center { color: #a5ada5; }
+.footer-year { color: #aab1aa; }
+
+@media (max-width: 760px) {
+  .page-shell { padding: 0 6%; }
+  .topbar { height: 76px; }
+  .hero { min-height: auto; grid-template-columns: 1fr; gap: 5px; padding: 66px 0 46px; }
+  h1 { margin-top: 23px; font-size: clamp(46px, 11vw, 66px); letter-spacing: -3px; }
+  .intro { font-size: 14px; }
+  .connection-card { margin-top: 30px; }
+  .visual { min-height: 390px; }
+  .orbit-outer { width: min(340px, 85vw); }
+  .node-top { top: 42px; }
+  .node-bottom { bottom: 42px; }
+  .footer { height: auto; min-height: 70px; flex-wrap: wrap; padding: 17px 0; font-size: 7px; }
+  .footer-center { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-outer { animation: orbit-drift 24s linear infinite; }
+  @keyframes orbit-drift { to { transform: rotate(360deg); } }
+}

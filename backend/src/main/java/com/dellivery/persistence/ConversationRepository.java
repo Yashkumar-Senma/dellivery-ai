@@ -1,0 +1,32 @@
+package com.dellivery.persistence;
+
+import java.util.UUID;
+import java.util.Optional;
+import java.util.List;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.repository.Repository;
+
+public interface ConversationRepository extends Repository<ConversationEntity, UUID> {
+
+    <S extends ConversationEntity> S save(S entity);
+
+    boolean existsByTenantIdAndNdrCaseId(String tenantId, UUID ndrCaseId);
+
+    Optional<ConversationEntity> findByTenantIdAndId(String tenantId, UUID id);
+
+    Optional<ConversationEntity> findById(UUID id);
+
+    Optional<ConversationEntity> findByTenantIdAndNdrCaseId(String tenantId, UUID ndrCaseId);
+
+    List<ConversationEntity> findAllByTenantId(String tenantId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select conversation from ConversationEntity conversation where conversation.tenantId = :tenantId and conversation.id = :id")
+    Optional<ConversationEntity> findTenantConversationForUpdate(
+            @Param("tenantId") String tenantId, @Param("id") UUID id);
+
+    long countByTenantId(String tenantId);
+}
