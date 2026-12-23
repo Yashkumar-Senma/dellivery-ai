@@ -49,6 +49,10 @@ public class ConversationAgentService {
     private final ObjectMapper objectMapper;
         private final Clock clock = Clock.systemUTC();
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private CustomerOptOutService customerOptOutService;
+
+
     public ConversationAgentService(ConversationIntentClassifier intentClassifier,
             ConversationRepository conversationRepository, ConversationMessageRepository messageRepository,
             NdrCaseRepository ndrCaseRepository, ShipmentRepository shipmentRepository,
@@ -73,9 +77,25 @@ public class ConversationAgentService {
     @Transactional
     public ConversationMessageResponse handleMessage(
             UUID conversationId, ConversationMessageRequest request, String tmsApiKey) {
-        ConversationEntity conversation = conversationRepository
-                .findTenantConversationForUpdate(request.tenantId(), conversationId)
-                .orElseThrow(ConversationNotFoundException::new);
+        ConversationEntity conversation = lockConversation(request.tenantId(), conversationId);
+
+        if (!isStopRequest(request.message())
+                && isCustomerOptedOut(conversation)) {
+
+            var previousReply = messageRepository
+                    .findFirstByTenantIdAndConversationIdAndMessageIdAndRoleOrderByCreatedAtDesc(
+                            request.tenantId(), conversationId,
+                            request.messageId(), ASSISTANT_ROLE);
+
+            if (previousReply.isPresent()) {
+                return new ConversationMessageResponse(
+                        conversationId,
+                        conversation.getWorkflowStatus(),
+                        "",
+                        "CUSTOMER_OPTED_OUT",
+                        true);
+            }
+        }
 
         var priorAssistant = messageRepository
                 .findFirstByTenantIdAndConversationIdAndMessageIdAndRoleOrderByCreatedAtDesc(
@@ -97,11 +117,40 @@ public class ConversationAgentService {
         if (isStopRequest(request.message())) {
             return handleOptOut(conversation, request, tmsApiKey, now);
         }
+        if (isCustomerOptedOut(conversation)) {
+            conversation.close(now);
+            conversation.setPendingAttempt(null, null, now);
+            clearAddress(conversation, now);
+
+            return saveReply(conversation, request,
+                    "CUSTOMER_OPTED_OUT", "", now);
+        }
+
         if ("CLOSED".equals(conversation.getState()) || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
             return saveReply(conversation, request, "CLOSED", msg(conversation, CLOSED), now);
         }
         if ("COMPLETED".equals(conversation.getWorkflowStatus())) {
             return saveReply(conversation, request, "COMPLETED", msg(conversation, PROCESSED), now);
+        }
+
+        conversation.recordCustomerMessage(now);
+
+        if (conversation.isHumanTakeover()) {
+            return saveReply(conversation, request, "HUMAN_TAKEOVER", "", now);
+        }
+
+        if (requestsHumanAgent(request.message())) {
+            conversation.activateHumanTakeover(now);
+            conversation.setPendingAttempt(null, null, now);
+            clearAddress(conversation, now);
+            conversation.setWorkflowStatus("ACTIVE", now);
+
+            recordTimeline(conversation, "human-takeover",
+                    "HUMAN_TAKEOVER",
+                    "Customer requested human assistance", now);
+
+            return saveReply(conversation, request,
+                    "HUMAN_TAKEOVER", humanTakeoverMessage(conversation), now);
         }
 
         ConversationIntent fastIntent = classifyFastResponse(request.message());
@@ -225,14 +274,27 @@ public class ConversationAgentService {
 
     @Transactional
     public String initializeOpeningMessage(String tenantId, UUID conversationId) {
-        ConversationEntity conversation = conversationRepository
-                .findTenantConversationForUpdate(tenantId, conversationId)
-                .orElseThrow(ConversationNotFoundException::new);
+        ConversationEntity conversation = lockConversation(tenantId, conversationId);
         initializeLanguage(conversation, clock.instant());
+
+        if (isCustomerOptedOut(conversation)
+                || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())
+                || conversation.isHumanTakeover()) {
+            return "";
+        }
         if ("CLOSED".equals(conversation.getState()) || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
             conversation.close(clock.instant());
             return msg(conversation, CLOSED_SHORT);
         }
+        if (isCustomerOptedOut(conversation)) {
+            conversation.close(clock.instant());
+            return "";
+        }
+
+        if (conversation.isHumanTakeover()) {
+            return "";
+        }
+
         String openingMessageId = "evaluation-opening-v1";
         var existing = messageRepository
                 .findFirstByTenantIdAndConversationIdAndMessageIdAndRoleOrderByCreatedAtDesc(
@@ -424,6 +486,7 @@ public class ConversationAgentService {
         ShipmentEntity shipment = shipmentFor(conversation);
         // Local suppression is immediate, including when the external API is unavailable.
         shipment.setOptedOut(true);
+        registerCustomerOptOut(conversation);
         clearAddress(conversation, now);
         conversation.setPendingAttempt(null, null, now);
         conversation.close(now);
@@ -614,5 +677,166 @@ public class ConversationAgentService {
 }
     private boolean isStopRequest(String message) {
         return ConversationLanguage.isOptOut(message);
+    }
+
+    private boolean requestsHumanAgent(String message) {
+        String normalized = ConversationLanguage.normalize(message);
+
+        return normalized.matches(
+                "human|human agent|talk to a human"
+                + "|speak to a human|talk to an agent"
+                + "|customer support|customer care"
+                + "|connect me to a human|talk to customer care"
+                + "|i want to speak to a human"
+                + "|agent se baat karni hai"
+                + "|customer care se baat karni hai"
+                + "|मुझे एजेंट से बात करनी है"
+                + "|मुझे किसी इंसान से बात करनी है"
+                + "|மனித உதவி வேண்டும்"
+                + "|வாடிக்கையாளர் சேவை");
+    }
+
+    private String humanTakeoverMessage(ConversationEntity conversation) {
+        return switch (language(conversation).code()) {
+            case "hi" ->
+                "आपका अनुरोध मानव सहायता के लिए दर्ज कर लिया गया है।";
+            case "hinglish" ->
+                "Aapki request human support ke liye register ho gayi hai.";
+            case "ta" ->
+                "மனித உதவிக்கான உங்கள் கோரிக்கை பதிவு செய்யப்பட்டுள்ளது.";
+            default ->
+                "Your request for human assistance has been recorded.";
+        };
+    }
+
+    @Transactional
+    public void activateHumanTakeover(String tenantId, UUID conversationId) {
+        ConversationEntity conversation = lockConversation(tenantId, conversationId);
+
+        if ("CLOSED".equals(conversation.getState())
+                || "COMPLETED".equals(conversation.getWorkflowStatus())
+                || isCustomerOptedOut(conversation)
+                || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
+            throw new IllegalStateException("Conversation is not active");
+        }
+
+        Instant now = clock.instant();
+
+        conversation.activateHumanTakeover(now);
+        conversation.setPendingAttempt(null, null, now);
+        clearAddress(conversation, now);
+        conversation.setWorkflowStatus("ACTIVE", now);
+
+        recordTimeline(conversation, "human-takeover",
+                "HUMAN_TAKEOVER", "Human takeover activated", now);
+    }
+
+    @Transactional
+    public void releaseHumanTakeover(String tenantId, UUID conversationId) {
+        ConversationEntity conversation = lockConversation(tenantId, conversationId);
+
+        if ("CLOSED".equals(conversation.getState())
+                || isCustomerOptedOut(conversation)
+                || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
+            throw new IllegalStateException("Conversation is closed");
+        }
+
+        conversation.releaseHumanTakeover(clock.instant());
+    }
+
+    @Transactional
+    public boolean sendReminder(String tenantId, UUID conversationId,
+            Instant cutoff) {
+
+        ConversationEntity conversation = lockConversation(tenantId, conversationId);
+
+        if (!"OPEN".equals(conversation.getState())
+                || !"ACTIVE".equals(conversation.getWorkflowStatus())
+                || conversation.isHumanTakeover()
+                || conversation.hasReminderBeenSent()
+                || conversation.getLastCustomerMessageAt() != null
+                || conversation.getCreatedAt().isAfter(cutoff)
+                || isCustomerOptedOut(conversation)
+                || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
+            return false;
+        }
+
+        var messages = messageRepository
+                .findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(
+                        tenantId, conversationId);
+
+        if (messages.isEmpty()
+                || messages.stream().anyMatch(m ->
+                        "CUSTOMER".equalsIgnoreCase(m.getRole())
+                        || "USER".equalsIgnoreCase(m.getRole()))
+                || messages.stream().noneMatch(m ->
+                        ASSISTANT_ROLE.equals(m.getRole())
+                        && !m.getContent().isBlank())
+                || messages.stream().anyMatch(m ->
+                        m.getCreatedAt().isAfter(cutoff))) {
+            return false;
+        }
+
+        Instant now = clock.instant();
+
+        initializeLanguage(conversation, now);
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId,
+                conversationId,
+                "reminder-v1",
+                ASSISTANT_ROLE,
+                reminderMessage(conversation),
+                "REMINDER",
+                now));
+
+        conversation.markReminderSent(now);
+
+        recordTimeline(conversation, "reminder",
+                "REMINDER_SENT",
+                "Delivery reminder recorded in conversation", now);
+
+        return true;
+    }
+
+    private String reminderMessage(ConversationEntity conversation) {
+        return switch (language(conversation).code()) {
+            case "hi" ->
+                "नमस्ते! क्या आप अपने पार्सल की डिलीवरी के लिए नई तारीख चुनना चाहेंगे? संदेश बंद करने के लिए STOP लिखें।";
+            case "hinglish" ->
+                "Namaste! Kya aap parcel delivery ke liye nayi date choose karna chahenge? Messages band karne ke liye STOP likhein.";
+            case "ta" ->
+                "வணக்கம்! உங்கள் பார்சல் டெலிவரிக்கு புதிய தேதியைத் தேர்வு செய்ய விரும்புகிறீர்களா? செய்திகளை நிறுத்த STOP என அனுப்பவும்.";
+            default ->
+                "Hello! Would you like to arrange another delivery attempt? Reply STOP to stop receiving messages.";
+        };
+    }
+
+    private boolean isCustomerOptedOut(
+            ConversationEntity conversation) {
+
+        return customerOptOutService.isOptedOut(
+                conversation.getTenantId(),
+                ndrFor(conversation).getCustomerData());
+    }
+
+    private void registerCustomerOptOut(
+            ConversationEntity conversation) {
+
+        customerOptOutService.registerOptOut(
+                conversation.getTenantId(),
+                ndrFor(conversation).getCustomerData(),
+                conversation.getId());
+    }
+
+    private ConversationEntity lockConversation(
+            String tenantId, UUID conversationId) {
+
+
+
+        return conversationRepository
+                .findTenantConversationForUpdate(
+                        tenantId, conversationId)
+                .orElseThrow(ConversationNotFoundException::new);
     }
 }

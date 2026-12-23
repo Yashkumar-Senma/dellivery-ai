@@ -29,4 +29,18 @@ public interface ConversationRepository extends Repository<ConversationEntity, U
             @Param("tenantId") String tenantId, @Param("id") UUID id);
 
     long countByTenantId(String tenantId);
+
+    @Query("""
+        select c from ConversationEntity c
+        where c.state = 'OPEN'
+        and c.workflowStatus = 'ACTIVE'
+        and c.humanTakeover = false
+        and c.reminderSentAt is null
+        and c.lastCustomerMessageAt is null
+        and c.createdAt <= :cutoff
+        order by c.createdAt asc
+        """)
+    List<ConversationEntity> findReminderCandidates(
+            @Param("cutoff") java.time.Instant cutoff,
+            org.springframework.data.domain.Pageable pageable);
 }

@@ -39,7 +39,10 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+    "dellivery.customer.identity-secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "dellivery.reminder.enabled=false"
+})
 @ActiveProfiles("local")
 class ConversationAgentIntegrationTest {
 
@@ -176,4 +179,375 @@ class ConversationAgentIntegrationTest {
                 assertThatThrownBy(() -> agentService.getConversation(otherTenant, conversationId))
                                 .isInstanceOf(ConversationNotFoundException.class);
         }
+
+    @Test
+    void sendsOnlyOneReminder() {
+        agentService.initializeOpeningMessage(
+                tenantId, conversationId);
+
+        var cutoff = java.time.Instant.now().plusSeconds(5);
+
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId, cutoff)).isTrue();
+
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId, cutoff)).isFalse();
+
+        var conversation = conversationRepository
+                .findById(conversationId).orElseThrow();
+
+        assertThat(conversation.getReminderSentAt()).isNotNull();
+
+        assertThat(messageRepository
+                .findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(
+                        tenantId, conversationId)).hasSize(2);
+
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void doesNotSendReminderBeforeWaitingPeriod() {
+        agentService.initializeOpeningMessage(
+                tenantId, conversationId);
+
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId,
+                java.time.Instant.now().minusSeconds(7200)))
+                .isFalse();
+    }
+
+    @Test
+    void doesNotSendReminderWithoutOpeningMessage() {
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId,
+                java.time.Instant.now().plusSeconds(5)))
+                .isFalse();
+    }
+
+    @Test
+    void customerResponsePreventsReminder() {
+        agentService.initializeOpeningMessage(
+                tenantId, conversationId);
+
+        agentService.handleMessage(conversationId,
+                new ConversationMessageRequest(
+                        tenantId, "customer-replied", "Hello"));
+
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId,
+                java.time.Instant.now().plusSeconds(5)))
+                .isFalse();
+    }
+
+    @Test
+    void humanTakeoverSuspendsAutomatedReplies() {
+        var response = agentService.handleMessage(
+                conversationId,
+                new ConversationMessageRequest(
+                        tenantId, "human-request", "human agent"));
+
+        assertThat(response.action())
+                .isEqualTo("HUMAN_TAKEOVER");
+
+        assertThat(conversationRepository
+                .findById(conversationId).orElseThrow()
+                .isHumanTakeover()).isTrue();
+
+        var next = agentService.handleMessage(
+                conversationId,
+                new ConversationMessageRequest(
+                        tenantId, "human-followup",
+                        "Please deliver tomorrow"));
+
+        assertThat(next.assistantMessage()).isEmpty();
+
+        verify(intentClassifier, times(0)).classify(any());
+        verify(tmsClient, times(0)).reattempt(any(), any(), any());
+    }
+
+    @Test
+    void humanTakeoverPreventsReminder() {
+        agentService.initializeOpeningMessage(
+                tenantId, conversationId);
+
+        agentService.activateHumanTakeover(
+                tenantId, conversationId);
+
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId,
+                java.time.Instant.now().plusSeconds(5)))
+                .isFalse();
+    }
+
+    @Test
+    void stopStillWorksDuringHumanTakeover() {
+        agentService.activateHumanTakeover(
+                tenantId, conversationId);
+
+        var response = agentService.handleMessage(
+                conversationId,
+                new ConversationMessageRequest(
+                        tenantId, "stop-during-human", "STOP"));
+
+        assertThat(response.action()).isEqualTo("STOP");
+
+        assertThat(shipmentRepository
+                .findByTenantIdAndAwb(tenantId, awb)
+                .orElseThrow().getOptedOut()).isTrue();
+
+        assertThat(agentService.sendReminder(
+                tenantId, conversationId,
+                java.time.Instant.now().plusSeconds(5)))
+                .isFalse();
+
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void releasingHumanTakeoverRestoresAiProcessing() {
+        agentService.activateHumanTakeover(
+                tenantId, conversationId);
+
+        agentService.releaseHumanTakeover(
+                tenantId, conversationId);
+
+        assertThat(conversationRepository
+                .findById(conversationId).orElseThrow()
+                .isHumanTakeover()).isFalse();
+
+        when(intentClassifier.classify("Hello again"))
+                .thenReturn(ClassifiedIntent.other());
+
+        agentService.handleMessage(conversationId,
+                new ConversationMessageRequest(
+                        tenantId, "after-release", "Hello again"));
+
+        verify(intentClassifier).classify("Hello again");
+    }
+
+    private UUID createCustomerConversation(
+            String targetTenant, String phone) {
+
+        String newAwb = "awb-" + UUID.randomUUID();
+
+        NdrEventDto event = new NdrEventDto(
+                "ndr-" + UUID.randomUUID(),
+                newAwb,
+                "Test brand",
+                "CUSTOMER_UNAVAILABLE",
+                "no response",
+                1,
+                OffsetDateTime.now(),
+                "cod",
+                new BigDecimal("20.00"),
+                objectMapper.createObjectNode()
+                        .put("name", "Test Customer")
+                        .put("phone", phone),
+                objectMapper.createObjectNode()
+                        .put("city", "Pune"),
+                objectMapper.createArrayNode());
+
+        doAnswer(invocation -> {
+            Consumer<NdrPage> consumer =
+                    invocation.getArgument(3);
+
+            consumer.accept(new NdrPage(
+                    List.of(event), 1, 50, 1L, null));
+
+            return null;
+
+        }).when(tmsClient).forEachNdrPage(
+                eq("open"), anyInt(), isNull(),
+                org.mockito.ArgumentMatchers
+                        .<Consumer<NdrPage>>any());
+
+        ingestionService.ingestOpenNdr(targetTenant);
+
+        var ndr = ndrCaseRepository
+                .findByTenantIdAndNdrId(
+                        targetTenant, event.ndrId())
+                .orElseThrow();
+
+        return conversationRepository
+                .findByTenantIdAndNdrCaseId(
+                        targetTenant, ndr.getId())
+                .orElseThrow()
+                .getId();
+    }
+
+    private void stopCustomer(UUID id) {
+        var response = agentService.handleMessage(
+                id,
+                new ConversationMessageRequest(
+                        tenantId,
+                        "stop-" + UUID.randomUUID(),
+                        "STOP"));
+
+        assertThat(response.action()).isEqualTo("STOP");
+    }
+
+    @Test
+    void customerOptOutSuppressesFutureShipmentOpening() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        stopCustomer(first);
+
+        UUID second = createCustomerConversation(
+                tenantId, "9876543210");
+
+        assertThat(agentService.initializeOpeningMessage(
+                tenantId, second)).isEmpty();
+
+        assertThat(messageRepository
+                .findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(
+                        tenantId, second)).isEmpty();
+
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void customerOptOutSuppressesExistingShipmentReminder() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        UUID second = createCustomerConversation(
+                tenantId, "9876543210");
+
+        assertThat(agentService.initializeOpeningMessage(
+                tenantId, second)).isNotBlank();
+
+        stopCustomer(first);
+
+        assertThat(agentService.sendReminder(
+                tenantId,
+                second,
+                java.time.Instant.now().plusSeconds(5)))
+                .isFalse();
+
+        assertThat(conversationRepository
+                .findById(second).orElseThrow()
+                .getReminderSentAt()).isNull();
+    }
+
+    @Test
+    void customerOptOutPreventsAiOnAnotherShipment() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        UUID second = createCustomerConversation(
+                tenantId, "9876543210");
+
+        stopCustomer(first);
+
+        var response = agentService.handleMessage(
+                second,
+                new ConversationMessageRequest(
+                        tenantId,
+                        "blocked-message",
+                        "Please deliver tomorrow"));
+
+        assertThat(response.action())
+                .isEqualTo("CUSTOMER_OPTED_OUT");
+
+        assertThat(response.assistantMessage()).isEmpty();
+
+        verify(intentClassifier, times(0)).classify(any());
+        verify(tmsClient, times(0))
+                .reattempt(any(), any(), any());
+    }
+
+    @Test
+    void repeatedMessagesRemainSuppressed() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        UUID second = createCustomerConversation(
+                tenantId, "9876543210");
+
+        stopCustomer(first);
+
+        for (int i = 0; i < 3; i++) {
+
+            var response = agentService.handleMessage(
+                    second,
+                    new ConversationMessageRequest(
+                            tenantId,
+                            "blocked-" + i,
+                            "Hello"));
+
+            assertThat(response.assistantMessage())
+                    .isEmpty();
+        }
+
+        verify(intentClassifier, times(0)).classify(any());
+    }
+
+    @Test
+    void customerOptOutDoesNotAffectDifferentCustomer() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        stopCustomer(first);
+
+        UUID second = createCustomerConversation(
+                tenantId, "9876543211");
+
+        assertThat(agentService.initializeOpeningMessage(
+                tenantId, second)).isNotBlank();
+    }
+
+    @Test
+    void customerOptOutDoesNotCrossTenantBoundary() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        stopCustomer(first);
+
+        String anotherTenant =
+                "other-" + UUID.randomUUID();
+
+        tenantService.register(
+                anotherTenant, "Another tenant");
+
+        UUID second = createCustomerConversation(
+                anotherTenant, "9876543210");
+
+        assertThat(agentService.initializeOpeningMessage(
+                anotherTenant, second)).isNotBlank();
+    }
+
+    @Test
+    void normalizedPhoneSuppressesAnotherShipment() {
+
+        UUID first = createCustomerConversation(
+                tenantId, "9876543210");
+
+        stopCustomer(first);
+
+        UUID second = createCustomerConversation(
+                tenantId, "+91 98765-43210");
+
+        assertThat(agentService.initializeOpeningMessage(
+                tenantId, second)).isEmpty();
+    }
+
+    @Test
+    void humanTakeoverSuppressesRepeatedOpening() {
+
+        agentService.initializeOpeningMessage(
+                tenantId, conversationId);
+
+        agentService.activateHumanTakeover(
+                tenantId, conversationId);
+
+        assertThat(agentService.initializeOpeningMessage(
+                tenantId, conversationId)).isEmpty();
+    }
 }

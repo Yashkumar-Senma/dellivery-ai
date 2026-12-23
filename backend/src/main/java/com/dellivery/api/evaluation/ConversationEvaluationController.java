@@ -39,14 +39,20 @@ public class ConversationEvaluationController {
         var started = evaluationService.start(
                 requiredText(request, "awb"), requiredText(request, "tms_api_key"));
         return new StartResponse(started.conversationId().toString(),
-                List.of(new MessageText(started.openingMessage())));
+                (started.openingMessage() == null
+                        || started.openingMessage().isBlank())
+                        ? List.of()
+                        : List.of(new MessageText(started.openingMessage())));
     }
 
     @PostMapping("/{conversationId}/messages")
     public MessagesResponse sendMessage(@PathVariable UUID conversationId, @RequestBody JsonNode request) {
         requireExactFields(request, MESSAGE_FIELDS);
         String reply = evaluationService.sendMessage(conversationId, requiredText(request, "text"));
-        return new MessagesResponse(List.of(new MessageText(reply)));
+        return new MessagesResponse(
+                reply == null || reply.isBlank()
+                        ? List.of()
+                        : List.of(new MessageText(reply)));
     }
 
     private void requireExactFields(JsonNode request, Set<String> expectedFields) {

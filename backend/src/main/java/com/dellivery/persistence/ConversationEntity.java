@@ -57,6 +57,19 @@ public class ConversationEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
+    @Column(name = "human_takeover", nullable = false)
+    private boolean humanTakeover = false;
+
+    @Column(name = "human_takeover_at")
+    private Instant humanTakeoverAt;
+
+    @Column(name = "last_customer_message_at")
+    private Instant lastCustomerMessageAt;
+
     protected ConversationEntity() { }
 
     public ConversationEntity(String tenantId, UUID ndrCaseId, Instant now) {
@@ -105,4 +118,50 @@ public class ConversationEntity {
     }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+
+    public Instant getReminderSentAt() {
+        return reminderSentAt;
+    }
+
+    public boolean hasReminderBeenSent() {
+        return reminderSentAt != null;
+    }
+
+    public void markReminderSent(Instant now) {
+        if (reminderSentAt == null) {
+            this.reminderSentAt = now;
+            this.updatedAt = now;
+        }
+    }
+
+    public boolean isHumanTakeover() {
+        return humanTakeover;
+    }
+
+    public Instant getHumanTakeoverAt() {
+        return humanTakeoverAt;
+    }
+
+    public void activateHumanTakeover(Instant now) {
+        if (!humanTakeover) {
+            this.humanTakeover = true;
+            this.humanTakeoverAt = now;
+            this.updatedAt = now;
+        }
+    }
+
+    public void releaseHumanTakeover(Instant now) {
+        this.humanTakeover = false;
+        this.humanTakeoverAt = null;
+        this.updatedAt = now;
+    }
+
+    public Instant getLastCustomerMessageAt() {
+        return lastCustomerMessageAt;
+    }
+
+    public void recordCustomerMessage(Instant now) {
+        this.lastCustomerMessageAt = now;
+        this.updatedAt = now;
+    }
 }
