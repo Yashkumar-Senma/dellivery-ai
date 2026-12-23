@@ -13,6 +13,7 @@ import LoginPage from './pages/LoginPage';
 import OverviewPage from './pages/OverviewPage';
 import ConversationsPage from './pages/ConversationsPage';
 import NdrCasesPage from './pages/NdrCasesPage';
+import EscalationsPage from './pages/EscalationsPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -75,7 +76,7 @@ function AppRoutes() {
 
         <Route
           path="/escalations"
-          element={<PendingPage title="Escalations" />}
+          element={<EscalationsPage />}
         />
 
         <Route

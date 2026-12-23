@@ -17,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import useConversation from '../hooks/useConversation';
 
 import ChatMessage from '../components/ChatMessage';
+import TakeoverControls from '../components/TakeoverControls';
 import StatusBadge from '../components/StatusBadge';
 
 import {
@@ -336,6 +337,31 @@ export default function ConversationsPage() {
                 } />
               </header>
 
+              {conversation && (
+                <TakeoverControls
+                  key={selectedId}
+                  conversation={conversation}
+                  optedOut={Boolean(selectedCase?.optedOut)}
+                  unavailable={Boolean(conversationError)}
+                  onChanged={result => {
+                    if (result) {
+                      setCases(previous => previous.map(item =>
+                        item.conversationId === result.conversationId
+                          ? {
+                              ...item,
+                              humanTakeover: result.humanTakeover,
+                              workflowStatus: result.workflowStatus,
+                              conversationState: result.state,
+                            }
+                          : item
+                      ));
+                    }
+
+                    refreshAll();
+                  }}
+                />
+              )}
+
               {conversation?.humanTakeover && (
                 <div className="human-takeover-banner">
                   <Users size={18} />
@@ -389,7 +415,7 @@ export default function ConversationsPage() {
                   <ShieldCheck size={17} />
 
                   <span>
-                    Read-only monitoring. Sensitive data is masked
+                    Read-only transcript. Sensitive data is masked
                     where detected.
                   </span>
                 </div>

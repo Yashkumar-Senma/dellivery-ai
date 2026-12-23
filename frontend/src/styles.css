@@ -1601,3 +1601,337 @@ h1, h2, h3, p { margin: 0; }
     justify-content: center;
   }
 }
+
+/* PHASE 6E - HUMAN TAKEOVER AND ESCALATIONS */
+
+.takeover-controls {
+  flex-shrink: 0;
+  padding: 13px 18px;
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.takeover-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.takeover-description {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 160px;
+}
+
+.takeover-description strong {
+  color: #0f172a;
+  font-size: 12px;
+}
+
+.takeover-description p {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.takeover-symbol {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.takeover-symbol.ai {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.takeover-symbol.human {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.takeover-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid;
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.takeover-button.pause {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.takeover-button.resume {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.takeover-button.pause:hover:not(:disabled) {
+  background: #fef3c7;
+}
+
+.takeover-button.resume:hover:not(:disabled) {
+  background: #d1fae5;
+}
+
+.takeover-button:disabled,
+.takeover-confirm-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.takeover-confirmation {
+  margin-top: 12px;
+  padding: 13px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.takeover-confirmation-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.takeover-confirmation-text > svg {
+  color: #d97706;
+  flex-shrink: 0;
+}
+
+.takeover-confirmation-text strong {
+  color: #0f172a;
+  font-size: 12px;
+}
+
+.takeover-confirmation-text p {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.6;
+  margin-top: 5px;
+}
+
+.takeover-confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.takeover-confirm-button {
+  padding: 8px 15px;
+  background: #2563eb;
+  color: #fff;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.takeover-error,
+.takeover-notice {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.takeover-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.takeover-notice {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.takeover-controls.compact {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.takeover-controls.compact .takeover-confirmation {
+  min-width: 220px;
+}
+
+.escalation-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 24px 0;
+}
+
+.escalation-summary-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 22px;
+}
+
+.escalation-summary-card span {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.escalation-summary-card strong {
+  display: block;
+  color: #0f172a;
+  font-size: 28px;
+  margin-top: 7px;
+}
+
+.escalation-metric-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+
+.escalation-metric-icon.amber {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.escalation-metric-icon.blue {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.escalation-metric-icon.green {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.escalation-information {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 17px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  margin-bottom: 24px;
+  color: #1e40af;
+}
+
+.escalation-information > svg {
+  flex-shrink: 0;
+}
+
+.escalation-information strong {
+  font-size: 13px;
+}
+
+.escalation-information p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+
+.escalation-table-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 22px;
+}
+
+.escalation-table-heading h2 {
+  font-size: 17px;
+  color: #0f172a;
+}
+
+.escalation-table-heading p {
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 7px;
+}
+
+.escalation-table-heading .ndr-search {
+  max-width: 360px;
+}
+
+.escalation-row-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.escalation-footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 17px 20px;
+  border-top: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+  .escalation-summary-grid {
+    gap: 12px;
+  }
+
+  .escalation-summary-card {
+    padding: 15px;
+  }
+}
+
+@media (max-width: 700px) {
+  .escalation-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .escalation-table-heading {
+    padding: 16px;
+  }
+
+  .escalation-table-heading .ndr-search {
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .takeover-controls {
+    padding: 11px;
+  }
+
+  .takeover-control-row {
+    gap: 9px;
+  }
+
+  .takeover-confirmation-actions {
+    flex-wrap: wrap;
+  }
+}
