@@ -325,6 +325,74 @@ class ConversationEvaluationContractTest {
                 eq("conversation-" + id + "-address-v1"), eq(API_KEY));
     }
 
+    @Test
+    void hindiPreferenceAndConfirmationPersistWithoutDuplicateReattempt() throws Exception {
+        mockLanguageNdr("hi");
+        UUID id = startConversation();
+        assertThat(conversationRepository.findById(id).orElseThrow().getLanguage()).isEqualTo("hi");
+        var opening = messageRepository.findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(tenantId, id);
+        assertThat(opening.getFirst().getContent()).contains("नमस्ते");
+        LocalDate date = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(1);
+        if (date.getDayOfWeek() == java.time.DayOfWeek.SUNDAY) date = date.plusDays(1);
+        when(intentClassifier.classify("कल शाम डिलीवरी चाहिए"))
+                .thenReturn(new ClassifiedIntent(ConversationIntent.REATTEMPT, date, "evening"));
+        assertThat(sendText(id, "कल शाम डिलीवरी चाहिए")).contains("पुष्टि", "शाम", date.toString());
+        verify(tmsClient, times(0)).reattempt(any(), any(), any(), any());
+        assertThat(sendText(id, "हाँ")).contains("तय हो गई");
+        sendText(id, "हाँ");
+        verify(tmsClient, times(1)).reattempt(any(), any(), any(), any());
+    }
+
+    @Test
+    void tamilPreferenceAndLocalStopSuppressFurtherActions() throws Exception {
+        mockLanguageNdr("ta-IN");
+        UUID id = startConversation();
+        assertThat(messageRepository.findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(tenantId, id)
+                .getFirst().getContent()).contains("வணக்கம்");
+        assertThat(sendText(id, "எனக்கு பார்சல் வேண்டாம்")).contains("உறுதிப்படுத்துங்கள்");
+        assertThat(sendText(id, "இல்லை")).contains("மாற்றமும்");
+        assertThat(sendText(id, "இனி மெசேஜ் அனுப்பாதீர்கள்")).contains("புரிந்தது");
+        assertThat(conversationRepository.findById(id).orElseThrow().getState()).isEqualTo("CLOSED");
+        verify(tmsClient, times(0)).markRto(any(), any(), any(), any());
+    }
+
+    @Test
+    void hinglishPreferenceAndLanguageSwitchRetainExplicitConfirmation() throws Exception {
+        mockLanguageNdr("hinglish");
+        UUID id = startConversation();
+        assertThat(messageRepository.findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(tenantId, id)
+                .getFirst().getContent()).contains("Namaste");
+        assertThat(sendText(id, "parcel nahi chahiye")).contains("wapas");
+        when(intentClassifier.classify("yes but change the date")).thenReturn(
+                new ClassifiedIntent(ConversationIntent.CONFIRM, null, null));
+        sendText(id, "yes but change the date");
+        verify(tmsClient, times(0)).markRto(any(), any(), any(), any());
+        assertThat(sendText(id, "नहीं")).contains("कोई बदलाव");
+        assertThat(conversationRepository.findById(id).orElseThrow().getLanguage()).isEqualTo("hi");
+        assertThat(sendText(id, "please reply in English")).contains("delivery");
+        assertThat(conversationRepository.findById(id).orElseThrow().getLanguage()).isEqualTo("en");
+    }
+
+    private void mockLanguageNdr(String language) {
+        NdrEventDto event = new NdrEventDto(ndrId, awb, "Evaluation Brand",
+                "CUSTOMER_UNAVAILABLE", "delivery not completed", 1,
+                OffsetDateTime.parse("2026-12-20T10:00:00Z"), "cod", new BigDecimal("25.00"),
+                objectMapper.createObjectNode().put("language", language),
+                objectMapper.createObjectNode().put("city", "Pune"), objectMapper.createArrayNode());
+        when(tmsClient.getNdrPage("open", 1, 50, awb, API_KEY))
+                .thenReturn(new NdrPage(List.of(event), 1, 50, 1L, null));
+    }
+
+    private String sendText(UUID id, String text) throws Exception {
+        String response = mockMvc.perform(post("/api/eval/conversations/{id}/messages", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("text", text))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messages[0].text").isString())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        return objectMapper.readTree(response).path("messages").get(0).path("text").asText();
+    }
+
     private void mockAddressNdr() {
         NdrEventDto event = new NdrEventDto(ndrId, awb, "Evaluation Brand", "WRONG_ADDRESS",
                 "Address issue", 1, OffsetDateTime.parse("2026-12-20T10:00:00Z"), "cod",

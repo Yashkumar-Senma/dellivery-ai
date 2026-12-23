@@ -30,6 +30,9 @@ public class ConversationEntity {
     @Column(name = "workflow_status", nullable = false, length = 32)
     private String workflowStatus = "ACTIVE";
 
+    @Column(name = "language", length = 16)
+    private String language;
+
     @Column(name = "pending_attempt_date")
     private LocalDate pendingAttemptDate;
 
@@ -73,6 +76,11 @@ public class ConversationEntity {
     public String getWorkflowStatus() { return workflowStatus; }
     public void setWorkflowStatus(String workflowStatus, Instant now) {
         this.workflowStatus = workflowStatus;
+        this.updatedAt = now;
+    }
+    public String getLanguage() { return language; }
+    public void setLanguage(String language, Instant now) {
+        this.language = language;
         this.updatedAt = now;
     }
     public LocalDate getPendingAttemptDate() { return pendingAttemptDate; }

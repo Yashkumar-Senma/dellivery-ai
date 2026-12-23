@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /** Local, deterministic address extraction. Never calls an LLM. */
 record AddressDraft(String line1, String city, String pincode, String landmark) {
     private static final Pattern LABEL = Pattern.compile(
-            "(?iu)(?:^|[,;\\n])\\s*(address|line1|house|city|pincode|pin|landmark)\\s*[:=]\\s*");
+            "(?iu)(?:^|[,;\\n])\\s*(address|line1|house|city|pincode|pin|landmark|पता|शहर|पिनकोड|लैंडमार्क|முகவரி|நகரம்|பின்கோடு|அஞ்சல் குறியீடு|அடையாளம்)\\s*[:=]\\s*");
     private static final Pattern POSTAL = Pattern.compile("(?<![0-9])([0-9]{6})(?![0-9])");
 
     static AddressDraft empty() {
@@ -38,7 +38,7 @@ record AddressDraft(String line1, String city, String pincode, String landmark) 
 
     static boolean startsAddressFlow(String text) {
         String lower = text.toLowerCase(Locale.ROOT).strip();
-        return lower.matches("(?s).*(?:\\b(?:address|pincode|pin code|landmark|pata|mugavari)\\b|पता|पिनकोड|முகவரி|அஞ்சல் குறியீடு).*")
+        return lower.matches("(?s).*(?:\\b(?:address|pincode|pin code|landmark|pata|mugavari)\\b|पता|पिनकोड|முகவரி|பின்கோடு|அஞ்சல் குறியீடு|லேண்ட்மார்க்|அடையாளம்|लैंडमार्क).*")
                 || (POSTAL.matcher(text).find() && (text.contains(",") || lower.matches("(?s).*[\\p{L}].*")))
                 || (lower.matches("(?s).*\\d.*") && lower.matches("(?s).*(road|street|lane|flat|house|block|colony).*"))
                 || lower.startsWith("near ");
@@ -46,7 +46,8 @@ record AddressDraft(String line1, String city, String pincode, String landmark) 
 
     static boolean landmarkOnly(String text) {
         String lower = text.toLowerCase(Locale.ROOT).strip();
-        return lower.startsWith("landmark") || lower.startsWith("near ");
+        return lower.startsWith("landmark") || lower.startsWith("near ")
+                || lower.startsWith("लैंडमार्क") || lower.startsWith("அடையாளம்");
     }
 
     /** Accept labels or a comma-delimited postal address; use missing-field context for a single reply. */
@@ -62,10 +63,10 @@ record AddressDraft(String line1, String city, String pincode, String landmark) 
                 String value = clean(input.substring(start, more ? matcher.start() : input.length()));
                 if (value != null) {
                     result = switch (label) {
-                        case "address", "line1", "house" -> result.merge(new AddressDraft(value, null, null, null));
-                        case "city" -> result.merge(new AddressDraft(null, value, null, null));
-                        case "pin", "pincode" -> result.merge(new AddressDraft(null, null, value, null));
-                        case "landmark" -> result.merge(new AddressDraft(null, null, null, value));
+                        case "address", "line1", "house", "पता", "முகவரி" -> result.merge(new AddressDraft(value, null, null, null));
+                        case "city", "शहर", "நகரம்" -> result.merge(new AddressDraft(null, value, null, null));
+                        case "pin", "pincode", "पिनकोड", "பின்கோடு", "அஞ்சல் குறியீடு" -> result.merge(new AddressDraft(null, null, value, null));
+                        case "landmark", "लैंडमार्क", "அடையாளம்" -> result.merge(new AddressDraft(null, null, null, value));
                         default -> result;
                     };
                 }

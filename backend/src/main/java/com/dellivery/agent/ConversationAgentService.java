@@ -1,5 +1,7 @@
 package com.dellivery.agent;
 
+import static com.dellivery.agent.LocalizedReply.*;
+
 import com.dellivery.persistence.ConversationEntity;
 import com.dellivery.persistence.ConversationMessageEntity;
 import com.dellivery.persistence.ConversationMessageRepository;
@@ -84,6 +86,11 @@ public class ConversationAgentService {
         }
 
         Instant now = clock.instant();
+        initializeLanguage(conversation, now);
+        ConversationLanguage detected = ConversationLanguage.detect(request.message(), language(conversation));
+        if (!detected.code().equals(conversation.getLanguage())) {
+            conversation.setLanguage(detected.code(), now);
+        }
         messageRepository.save(new ConversationMessageEntity(request.tenantId(), conversationId,
                 request.messageId(), USER_ROLE, request.message(), null, now));
 
@@ -91,11 +98,10 @@ public class ConversationAgentService {
             return handleOptOut(conversation, request, tmsApiKey, now);
         }
         if ("CLOSED".equals(conversation.getState()) || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
-            return saveReply(conversation, request, "CLOSED", "This conversation is closed. "
-                    + "Contact support if you need further help.", now);
+            return saveReply(conversation, request, "CLOSED", msg(conversation, CLOSED), now);
         }
         if ("COMPLETED".equals(conversation.getWorkflowStatus())) {
-            return saveReply(conversation, request, "COMPLETED", "The re-attempt request has already been processed.", now);
+            return saveReply(conversation, request, "COMPLETED", msg(conversation, PROCESSED), now);
         }
 
         ConversationIntent fastIntent = classifyFastResponse(request.message());
@@ -130,8 +136,7 @@ public class ConversationAgentService {
             conversation.setWorkflowStatus("ACTIVE", now);
             conversation.close(now);
             recordTimeline(conversation, "abuse", "CONVERSATION_CLOSED", "Closed after abusive message", now);
-            return saveReply(conversation, request, "ABUSE", "I will end this conversation now. "
-                    + "Please contact support if you need further help.", now);
+            return saveReply(conversation, request, "ABUSE", msg(conversation, ABUSE), now);
         }
 
         String status = conversation.getWorkflowStatus();
@@ -143,12 +148,12 @@ public class ConversationAgentService {
             if (fastIntent == ConversationIntent.REJECT) {
                 conversation.setWorkflowStatus("ACTIVE", now);
                 return saveReply(conversation, request, "REJECTED",
-                        "No change was made. How can I help with your delivery?", now);
+                        msg(conversation, NO_CHANGE), now);
             }
             if (classified.intent() != ConversationIntent.REATTEMPT
                     && classified.intent() != ConversationIntent.REFUSAL
                     && classified.intent() != ConversationIntent.PREPAID) {
-                return saveReply(conversation, request, status, otherConfirmationPrompt(status), now);
+                return saveReply(conversation, request, status, otherConfirmationPrompt(conversation, status), now);
             }
             conversation.setWorkflowStatus("ACTIVE", now);
         }
@@ -159,7 +164,7 @@ public class ConversationAgentService {
             String pending = classified.intent() == ConversationIntent.REFUSAL
                     ? "AWAITING_RTO_CONFIRMATION" : "AWAITING_PREPAID_CONFIRMATION";
             conversation.setWorkflowStatus(pending, now);
-            return saveReply(conversation, request, pending, otherConfirmationPrompt(pending), now);
+            return saveReply(conversation, request, pending, otherConfirmationPrompt(conversation, pending), now);
         }
 
         if ("AWAITING_CONFIRMATION".equals(conversation.getWorkflowStatus())) {
@@ -171,7 +176,7 @@ public class ConversationAgentService {
                 conversation.setWorkflowStatus("ACTIVE", now);
                 conversationRepository.save(conversation);
                 return saveReply(conversation, request, "REJECTED",
-                        "No change was made. Tell me if you would like to try a different date or slot.", now);
+                        msg(conversation, NO_SLOT_CHANGE), now);
             }
             return saveReply(conversation, request, "AWAITING_CONFIRMATION",
                     confirmationPrompt(conversation), now);
@@ -181,7 +186,7 @@ public class ConversationAgentService {
                 || "AWAITING_SLOT".equals(conversation.getWorkflowStatus());
         if (classified.intent() != ConversationIntent.REATTEMPT && !continuingCollection) {
             return saveReply(conversation, request, "ACTIVE",
-                    "I can help arrange another delivery attempt. Would you like to schedule one?", now);
+                    msg(conversation, OFFER_REATTEMPT), now);
         }
 
         LocalDate requestedDate = classified.deliveryDate() != null
@@ -194,21 +199,21 @@ public class ConversationAgentService {
             conversation.setWorkflowStatus("AWAITING_DATE", now);
             conversationRepository.save(conversation);
             return saveReply(conversation, request, "INVALID_DATE",
-                    "Please choose a delivery date from today through the next 3 days, excluding Sundays.", now);
+                    msg(conversation, INVALID_DATE), now);
         }
         if (requestedDate == null) {
             conversation.setPendingAttempt(null, requestedSlot, now);
             conversation.setWorkflowStatus("AWAITING_DATE", now);
             conversationRepository.save(conversation);
             return saveReply(conversation, request, "AWAITING_DATE",
-                    "What date would work for another delivery attempt? Please choose within the next 3 days, excluding Sundays.", now);
+                    msg(conversation, ASK_DATE), now);
         }
         if (requestedSlot == null) {
             conversation.setPendingAttempt(requestedDate, null, now);
             conversation.setWorkflowStatus("AWAITING_SLOT", now);
             conversationRepository.save(conversation);
             return saveReply(conversation, request, "AWAITING_SLOT",
-                    "Which delivery slot do you prefer: morning, afternoon, or evening?", now);
+                    msg(conversation, ASK_SLOT), now);
         }
 
         conversation.setPendingAttempt(requestedDate, requestedSlot, now);
@@ -223,9 +228,10 @@ public class ConversationAgentService {
         ConversationEntity conversation = conversationRepository
                 .findTenantConversationForUpdate(tenantId, conversationId)
                 .orElseThrow(ConversationNotFoundException::new);
+        initializeLanguage(conversation, clock.instant());
         if ("CLOSED".equals(conversation.getState()) || Boolean.TRUE.equals(shipmentFor(conversation).getOptedOut())) {
             conversation.close(clock.instant());
-            return "This conversation is closed.";
+            return msg(conversation, CLOSED_SHORT);
         }
         String openingMessageId = "evaluation-opening-v1";
         var existing = messageRepository
@@ -235,7 +241,7 @@ public class ConversationAgentService {
             return existing.get().getContent();
         }
         String reason = ndrFor(conversation).getReasonCode();
-        String openingText = openingFor(reason);
+        String openingText = openingFor(conversation, reason);
         if (reason != null && reason.toUpperCase(Locale.ROOT).contains("ADDRESS")
                 && "ACTIVE".equals(conversation.getWorkflowStatus()) && !addressAlreadyWritten(conversation)) {
             conversation.setWorkflowStatus("AWAITING_ADDRESS", clock.instant());
@@ -259,27 +265,25 @@ public class ConversationAgentService {
                 conversation.getWorkflowStatus(), messages);
     }
 
-    private String openingFor(String reasonCode) {
+    private String openingFor(ConversationEntity conversation, String reasonCode) {
         String reason = reasonCode == null ? "" : reasonCode.toUpperCase(Locale.ROOT);
         if (reason.contains("ADDRESS")) {
-            return "Hello! There was an address issue with your delivery. " + addressInstructions();
+            return msg(conversation, OPEN_ADDRESS, addressInstructions(conversation));
         }
         if (reason.contains("REFUS") || reason.contains("NOT_ORDER")) {
-            return "Hello! The delivery was not accepted. Do you still want the parcel, or would you like to return it?";
+            return msg(conversation, OPEN_REFUSAL);
         }
         if (reason.contains("FUTURE") || reason.contains("RESCHEDULE") || reason.contains("LATER")) {
-            return "Hello! We could not deliver at the previous time. Which new date and slot would work for you?";
+            return msg(conversation, OPEN_LATER);
         }
         if (reason.contains("COD") || reason.contains("PAYMENT") || reason.contains("CASH")) {
-            return "Hello! We could not complete the cash-on-delivery attempt. "
-                    + "Would you like another delivery attempt or to switch to prepaid?";
+            return msg(conversation, OPEN_COD);
         }
-        return "Hello! I can help arrange another delivery attempt. Would you like to choose a date and delivery slot?";
+        return msg(conversation, OPEN_DEFAULT);
     }
 
-    private String addressInstructions() {
-        return "Please send your corrected address, city and six-digit pincode; landmark is optional. "
-                + "For example: Address: 12 Example Road; City: Pune; Pincode: 411001; Landmark: near Example Park.";
+    private String addressInstructions(ConversationEntity conversation) {
+        return msg(conversation, ADDRESS_INSTRUCTIONS);
     }
 
     private boolean addressAlreadyWritten(ConversationEntity conversation) {
@@ -318,13 +322,13 @@ public class ConversationAgentService {
             ConversationMessageRequest request, String apiKey, ConversationIntent fastIntent, Instant now) {
         if (addressAlreadyWritten(conversation)) {
             return saveReply(conversation, request, "ADDRESS_ALREADY_UPDATED",
-                    "An address correction was already submitted for this shipment. Please contact support for another change.", now);
+                    msg(conversation, ADDRESS_ALREADY), now);
         }
         boolean confirming = "AWAITING_ADDRESS_CONFIRMATION".equals(conversation.getWorkflowStatus());
         if (fastIntent == ConversationIntent.REJECT) {
             clearAddress(conversation, now);
             conversation.setWorkflowStatus("ACTIVE", now);
-            return saveReply(conversation, request, "REJECTED", "No address change was made.", now);
+            return saveReply(conversation, request, "REJECTED", msg(conversation, NO_ADDRESS_CHANGE), now);
         }
         AddressDraft draft = pendingAddress(conversation);
         if (confirming && fastIntent == ConversationIntent.CONFIRM) {
@@ -332,7 +336,7 @@ public class ConversationAgentService {
                 storeAddress(conversation, draft.withPincode(null), now);
                 conversation.setWorkflowStatus("AWAITING_ADDRESS", now);
                 return saveReply(conversation, request, "INVALID_PINCODE",
-                        "The pincode could not be verified as serviceable. Please provide another pincode.", now);
+                        msg(conversation, PIN_UNVERIFIED), now);
             }
             ShipmentEntity shipment = shipmentFor(conversation);
             var payload = draft.request();
@@ -344,7 +348,7 @@ public class ConversationAgentService {
             clearAddress(conversation, now);
             conversation.setWorkflowStatus("ACTIVE", now);
             return saveReply(conversation, request, "ADDRESS_UPDATED",
-                    "Your corrected address has been submitted. Would you like to choose a new delivery date and slot?", now);
+                    msg(conversation, ADDRESS_UPDATED), now);
         }
         if (AddressDraft.landmarkOnly(request.message()) && draft.line1() == null) {
             // A landmark-only correction may use the existing TMS address, but must be read back and confirmed.
@@ -357,27 +361,27 @@ public class ConversationAgentService {
         conversation.setWorkflowStatus("AWAITING_ADDRESS", now);
         if (draft.pincode() != null && !draft.validPincode()) {
             storeAddress(conversation, draft.withPincode(null), now);
-            return saveReply(conversation, request, "INVALID_PINCODE", "Please enter a valid six-digit Indian pincode.", now);
+            return saveReply(conversation, request, "INVALID_PINCODE", msg(conversation, PIN_FORMAT), now);
         }
         if (draft.line1() == null) {
-            return saveReply(conversation, request, "AWAITING_ADDRESS", addressInstructions(), now);
+            return saveReply(conversation, request, "AWAITING_ADDRESS", addressInstructions(conversation), now);
         }
         if (draft.city() == null) {
-            return saveReply(conversation, request, "AWAITING_ADDRESS", "Which city is this address in?", now);
+            return saveReply(conversation, request, "AWAITING_ADDRESS", msg(conversation, ASK_CITY), now);
         }
         if (draft.pincode() == null) {
-            return saveReply(conversation, request, "AWAITING_ADDRESS", "What is the six-digit pincode?", now);
+            return saveReply(conversation, request, "AWAITING_ADDRESS", msg(conversation, ASK_PIN), now);
         }
         if (!serviceable(draft.pincode(), apiKey)) {
             storeAddress(conversation, draft.withPincode(null), now);
             return saveReply(conversation, request, "INVALID_PINCODE",
-                    "This pincode is invalid or not serviceable. Please provide another pincode.", now);
+                    msg(conversation, PIN_UNSERVICEABLE), now);
         }
         conversation.setWorkflowStatus("AWAITING_ADDRESS_CONFIRMATION", now);
-        String summary = "Please confirm the corrected address: " + draft.line1() + ", "
-                + draft.city() + " " + draft.pincode()
-                + (draft.landmark() == null ? ". You may add a landmark." : ", landmark: " + draft.landmark() + ".")
-                + " Reply yes to submit or no to cancel.";
+        String address = draft.line1() + ", " + draft.city() + " " + draft.pincode();
+        String landmark = draft.landmark() == null ? msg(conversation, LANDMARK_NONE)
+                : msg(conversation, LANDMARK_PRESENT, draft.landmark());
+        String summary = msg(conversation, CONFIRM_ADDRESS, address + landmark);
         return saveReply(conversation, request, "AWAITING_ADDRESS_CONFIRMATION", summary, now);
     }
 
@@ -386,13 +390,11 @@ public class ConversationAgentService {
         return result != null && pincode.equals(result.pincode()) && result.valid() && result.serviceable();
     }
 
-    private String otherConfirmationPrompt(String workflowStatus) {
+    private String otherConfirmationPrompt(ConversationEntity conversation, String workflowStatus) {
         if ("AWAITING_RTO_CONFIRMATION".equals(workflowStatus)) {
-            return "Please confirm: do you want the parcel returned to the sender instead of delivered? "
-                    + "Reply yes to confirm or no to keep it.";
+            return msg(conversation, CONFIRM_RTO);
         }
-        return "Please confirm: should I request a switch to prepaid? "
-                + "Reply yes to submit or no to keep cash on delivery.";
+        return msg(conversation, CONFIRM_PREPAID);
     }
 
     private ConversationMessageResponse confirmOtherAction(ConversationEntity conversation,
@@ -406,7 +408,7 @@ public class ConversationAgentService {
             conversation.close(now);
             recordTimeline(conversation, "rto", "RTO_CONFIRMED", "Customer confirmed return to sender", now);
             return saveReply(conversation, request, "RTO_CONFIRMED",
-                    "Your return-to-sender request has been recorded. Thank you.", now);
+                    msg(conversation, RTO_DONE), now);
         }
         tmsActionService.updatePaymentMode(conversation.getTenantId(), shipment.getAwb(),
                 new PaymentModeRequest(PaymentMode.PREPAID), key + "-prepaid-v1", apiKey);
@@ -414,8 +416,7 @@ public class ConversationAgentService {
         conversation.setWorkflowStatus("ACTIVE", now);
         recordTimeline(conversation, "prepaid", "PREPAID_REQUESTED", "Customer confirmed prepaid request", now);
         return saveReply(conversation, request, "PREPAID_REQUESTED",
-                "Your request to switch to prepaid has been submitted. "
-                + "Please follow the official payment instructions. Would you like to choose another delivery slot?", now);
+                msg(conversation, PREPAID_DONE), now);
     }
 
     private ConversationMessageResponse handleOptOut(ConversationEntity conversation,
@@ -432,12 +433,11 @@ public class ConversationAgentService {
         } catch (TmsClientException exception) {
             conversation.setWorkflowStatus("STOP_PENDING", now);
             recordTimeline(conversation, "opt-out-pending", "OPT_OUT_PENDING", "Local opt-out recorded; TMS sync uncertain", now);
-            return saveReply(conversation, request, "STOP", "Understood. We have stopped this chat. "
-                    + "Your opt-out is recorded; the transport system update is pending.", now);
+            return saveReply(conversation, request, "STOP", msg(conversation, STOP_PENDING), now);
         }
         conversation.setWorkflowStatus("STOPPED", now);
         recordTimeline(conversation, "opt-out", "OPT_OUT_CONFIRMED", "Customer opted out", now);
-        return saveReply(conversation, request, "STOP", "Understood. You have opted out of delivery messages.", now);
+        return saveReply(conversation, request, "STOP", msg(conversation, STOP_DONE), now);
     }
 
     private NdrCaseEntity ndrFor(ConversationEntity conversation) {
@@ -470,7 +470,7 @@ public class ConversationAgentService {
             conversation.setWorkflowStatus("AWAITING_DATE", now);
             conversationRepository.save(conversation);
             return saveReply(conversation, request, "AWAITING_DATE",
-                    "I need a valid delivery date and slot before I can submit the request.", now);
+                    msg(conversation, NEED_DATE_SLOT), now);
         }
 
         NdrCaseEntity ndrCase = ndrCaseRepository.findByTenantIdAndId(
@@ -495,9 +495,8 @@ public class ConversationAgentService {
             timelineRepository.save(new ShipmentTimelineEventEntity(conversation.getTenantId(), shipment.getId(),
                     eventKey, "REATTEMPT_REQUESTED", "Customer-confirmed re-attempt", now, ndrCase.getNdrId(), now));
         }
-        String response = executed
-                ? "Your delivery re-attempt is scheduled for " + date + " in the " + slot + " slot."
-                : "Your delivery re-attempt request was already submitted for " + date + " in the " + slot + " slot.";
+        String response = msg(conversation, executed ? REATTEMPT_DONE : REATTEMPT_ALREADY,
+                date, language(conversation).slot(slot));
         return saveReply(conversation, request, "REATTEMPT_SUBMITTED", response, now);
     }
 
@@ -510,9 +509,36 @@ public class ConversationAgentService {
     }
 
     private String confirmationPrompt(ConversationEntity conversation) {
-        return "Please confirm: should I request another delivery attempt on "
-                + conversation.getPendingAttemptDate() + " during the "
-                + conversation.getPendingAttemptSlot() + " slot? Reply yes to submit or no to cancel.";
+        return msg(conversation, CONFIRM_REATTEMPT, conversation.getPendingAttemptDate(),
+                language(conversation).slot(conversation.getPendingAttemptSlot()));
+    }
+
+    private ConversationLanguage language(ConversationEntity conversation) {
+        return ConversationLanguage.fromHint(conversation.getLanguage());
+    }
+
+    private void initializeLanguage(ConversationEntity conversation, Instant now) {
+        if (conversation.getLanguage() != null) return;
+        String hint = null;
+        String customer = ndrFor(conversation).getCustomerData();
+        if (customer != null) {
+            try {
+                var node = objectMapper.readTree(customer);
+                for (String field : List.of("language", "preferred_language", "language_preference", "preferred_lang", "lang", "language_code")) {
+                    if (node != null && node.path(field).isTextual() && !node.path(field).asText().isBlank()) {
+                        hint = node.path(field).asText();
+                        break;
+                    }
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+                // Invalid metadata falls back to English; do not log customer details.
+            }
+        }
+        conversation.setLanguage(ConversationLanguage.fromHint(hint).code(), now);
+    }
+
+    private String msg(ConversationEntity conversation, LocalizedReply template, Object... args) {
+        return template.render(language(conversation), args);
     }
 
     private boolean isValidDeliveryDate(LocalDate date) {
@@ -545,11 +571,7 @@ public class ConversationAgentService {
 
     private ConversationIntent classifyFastResponse(String message) {
 
-    String normalized = message.strip()
-            .toLowerCase(Locale.ROOT)
-            .replaceAll("[,!.?।]+", " ")
-            .replaceAll("\\s+", " ")
-            .trim();
+    String normalized = ConversationLanguage.normalize(message);
 
     if (normalized.matches("i refuse the delivery|i do not want the parcel|i don't want the parcel"
             + "|i did not order this|i didn't order this|not ordered|return to sender|return the parcel"
@@ -569,9 +591,9 @@ public class ConversationAgentService {
             + "|yeah|yep|confirm|confirmed|okay|ok"
             + "|ok confirm|please confirm|go ahead"
             + "|haan|han|haan confirm|haan sahi hai"
-            + "|haan please confirm|haan kar do"
-            + "|हाँ|हां|हाँ सही है|जी हाँ|हाँ कर दीजिए"
-            + "|ஆம்|சரி|ஆம் சரி|சரி செய்யுங்கள்")) {
+            + "|haan please confirm|haan kar do|ha|ha ji|ji haan|bilkul|sahi hai|kar dijiye|aama|aam|seri|sari|aama seri"
+            + "|हाँ|हां|हाँ सही है|जी हाँ|हाँ कर दीजिए|हां सही है|जी हां|ठीक है|कर दीजिए"
+            + "|ஆம்|சரி|ஆம் சரி|சரி செய்யுங்கள்|ஆமாம்|ஆமா|சரி தான்|ஆம் உறுதி செய்கிறேன்")) {
 
         return ConversationIntent.CONFIRM;
     }
@@ -580,9 +602,9 @@ public class ConversationAgentService {
     if (normalized.matches(
             "no|no thanks|nope|nah|cancel"
             + "|no cancel|no please cancel"
-            + "|nahi|nahin|nahi chahiye"
-            + "|नहीं|नहीं चाहिए|रद्द करें"
-            + "|இல்லை|வேண்டாம்")) {
+            + "|nahi|nahin|nahi chahiye|mat karo|illa|illai|vendam|vendaam"
+            + "|नहीं|नहीं चाहिए|रद्द करें|मत करो|नहीं करना"
+            + "|இல்லை|வேண்டாம்|ரத்து செய்|ரத்து செய்யுங்கள்")) {
 
         return ConversationIntent.REJECT;
     }
@@ -591,14 +613,6 @@ public class ConversationAgentService {
     return null;
 }
     private boolean isStopRequest(String message) {
-        String normalized = message.toLowerCase(Locale.ROOT).strip();
-        return normalized.matches("(?s)^(?:please\\s+)?(?:stop|unsubscribe|opt out|opt-out|quit|end conversation)(?:[.!]\\s*|\\s+(?:messages|messaging me|contacting me|sending messages|all messages|please))?$")
-                || normalized.contains("बंद करो")
-                || normalized.contains("रोकें")
-                || normalized.contains("मत भेजो")
-                || normalized.contains("நிறுத்து")
-                || normalized.contains("மெசேஜ் அனுப்பாதே")
-                || normalized.contains("detener")
-                || normalized.contains("désabonner");
+        return ConversationLanguage.isOptOut(message);
     }
 }
