@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import DashboardLayout from './layouts/DashboardLayout';
 import LoginPage from './pages/LoginPage';
 import OverviewPage from './pages/OverviewPage';
+import ConversationsPage from './pages/ConversationsPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -68,7 +69,7 @@ function AppRoutes() {
 
         <Route
           path="/conversations"
-          element={<PendingPage title="Conversations" />}
+          element={<ConversationsPage />}
         />
 
         <Route
