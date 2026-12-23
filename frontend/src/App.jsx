@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+
 import {
   HashRouter,
   Routes,
@@ -9,11 +11,14 @@ import { Construction } from 'lucide-react';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import DashboardLayout from './layouts/DashboardLayout';
-import LoginPage from './pages/LoginPage';
-import OverviewPage from './pages/OverviewPage';
-import ConversationsPage from './pages/ConversationsPage';
-import NdrCasesPage from './pages/NdrCasesPage';
-import EscalationsPage from './pages/EscalationsPage';
+import { LoadingState } from './components/LoadingState';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const OverviewPage = lazy(() => import('./pages/OverviewPage'));
+const ConversationsPage = lazy(() => import('./pages/ConversationsPage'));
+const NdrCasesPage = lazy(() => import('./pages/NdrCasesPage'));
+const EscalationsPage = lazy(() => import('./pages/EscalationsPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -23,12 +28,24 @@ function ProtectedRoute({ children }) {
     : <Navigate to="/login" replace />;
 }
 
+function LazyPage({ children }) {
+  return (
+    <Suspense fallback={<LoadingState message="Loading module..." />}>
+      {children}
+    </Suspense>
+  );
+}
+
 function LoginRoute() {
   const { isAuthenticated } = useAuth();
 
   return isAuthenticated
     ? <Navigate to="/" replace />
-    : <LoginPage />;
+    : (
+      <LazyPage>
+        <LoginPage />
+      </LazyPage>
+    );
 }
 
 function PendingPage({ title }) {
@@ -62,26 +79,49 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<OverviewPage />} />
+        <Route
+          index
+          element={
+            <LazyPage>
+              <OverviewPage />
+            </LazyPage>
+          }
+        />
 
         <Route
           path="/cases"
-          element={<NdrCasesPage />}
+          element={
+            <LazyPage>
+              <NdrCasesPage />
+            </LazyPage>
+          }
         />
 
         <Route
           path="/conversations"
-          element={<ConversationsPage />}
+          element={
+            <LazyPage>
+              <ConversationsPage />
+            </LazyPage>
+          }
         />
 
         <Route
           path="/escalations"
-          element={<EscalationsPage />}
+          element={
+            <LazyPage>
+              <EscalationsPage />
+            </LazyPage>
+          }
         />
 
         <Route
           path="/analytics"
-          element={<PendingPage title="Analytics" />}
+          element={
+            <LazyPage>
+              <AnalyticsPage />
+            </LazyPage>
+          }
         />
 
         <Route

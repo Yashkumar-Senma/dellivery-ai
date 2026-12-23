@@ -14,7 +14,7 @@ export default function StatCard({
       </div>
 
       <p className="stat-label">{title}</p>
-      <h2>{formatNumber(value)}</h2>
+      <h2>{(typeof value === 'string' ? value : formatNumber(value))}</h2>
       <p className="stat-description">{description}</p>
     </article>
   );
