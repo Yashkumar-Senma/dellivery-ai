@@ -12,6 +12,7 @@ import DashboardLayout from './layouts/DashboardLayout';
 import LoginPage from './pages/LoginPage';
 import OverviewPage from './pages/OverviewPage';
 import ConversationsPage from './pages/ConversationsPage';
+import NdrCasesPage from './pages/NdrCasesPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -64,7 +65,7 @@ function AppRoutes() {
 
         <Route
           path="/cases"
-          element={<PendingPage title="NDR Cases" />}
+          element={<NdrCasesPage />}
         />
 
         <Route

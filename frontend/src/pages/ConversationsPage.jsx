@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import {
   MessagesSquare,
@@ -34,6 +35,8 @@ const PAGE_SIZE = 20;
 
 export default function ConversationsPage() {
   const { apiKey, logout } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedCaseId = searchParams.get('caseId');
 
   const [cases, setCases] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -71,13 +74,43 @@ export default function ConversationsPage() {
 
         if (!active) return;
 
-        const available = (response.cases || [])
+        let available = (response.cases || [])
           .filter(item => item.conversationId);
+
+        // Load a directly linked case even if it is not
+        // included in the current conversation list page.
+        if (linkedCaseId) {
+          const linked = await opsApi.getCase(
+            apiKey,
+            linkedCaseId,
+            controller.signal
+          );
+
+          if (!active) return;
+
+          if (linked.conversationId) {
+            available = [
+              linked,
+              ...available.filter(
+                item => item.conversationId !== linked.conversationId
+              ),
+            ];
+          }
+        }
 
         setCases(available);
         setTotalPages(response.totalPages || 0);
 
         setSelectedId(previous => {
+          if (linkedCaseId) {
+            const linked = available.find(
+              item => item.caseId === linkedCaseId
+            );
+
+            if (linked?.conversationId) {
+              return linked.conversationId;
+            }
+          }
           if (available.some(item =>
             item.conversationId === previous
           )) {
@@ -106,7 +139,7 @@ export default function ConversationsPage() {
       active = false;
       controller.abort();
     };
-  }, [apiKey, page, refreshVersion, logout]);
+  }, [apiKey, page, refreshVersion, logout, linkedCaseId]);
 
   const filteredCases = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -210,7 +243,13 @@ export default function ConversationsPage() {
                     className={`conversation-list-item ${
                       selected ? 'selected' : ''
                     }`}
-                    onClick={() => setSelectedId(item.conversationId)}
+                    onClick={() => {
+                      setSelectedId(item.conversationId);
+
+                      if (linkedCaseId) {
+                        setSearchParams({}, { replace: true });
+                      }
+                    }}
                     aria-pressed={selected}
                   >
                     <div className="conversation-avatar">
