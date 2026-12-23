@@ -15,5 +15,21 @@ public record ShipmentDto(
         JsonNode address,
         @JsonProperty("next_attempt") JsonNode nextAttempt,
         @JsonProperty("opted_out") Boolean optedOut,
-        JsonNode timeline) {
+        JsonNode timeline,
+        @JsonProperty("payment_link") String paymentLink) {
+
+    public ShipmentDto(
+            String awb,
+            String brand,
+            String status,
+            String paymentMode,
+            BigDecimal codAmount,
+            JsonNode address,
+            JsonNode nextAttempt,
+            Boolean optedOut,
+            JsonNode timeline) {
+
+        this(awb, brand, status, paymentMode, codAmount,
+                address, nextAttempt, optedOut, timeline, null);
+    }
 }

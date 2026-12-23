@@ -152,6 +152,11 @@ enum LocalizedReply {
         "पार्सल वापस भेजने का आपका अनुरोध दर्ज हो गया है। धन्यवाद।",
         "Parcel sender ko wapas bhejne ki request record ho gayi hai. Dhanyavaad.",
         "பார்சலை அனுப்பியவருக்கு திருப்பி அனுப்பும் கோரிக்கை பதிவு செய்யப்பட்டது. நன்றி."),
+    PREPAID_LINK(
+        "Your prepaid request has been submitted. Official payment link: %s. Payment is not yet confirmed.",
+        "प्रीपेड अनुरोध भेज दिया गया है। आधिकारिक भुगतान लिंक: %s। भुगतान की पुष्टि अभी नहीं हुई है।",
+        "Prepaid request submit ho gayi hai. Official payment link: %s. Payment abhi confirm nahi hua hai.",
+        "முன்பணம் செலுத்தும் கோரிக்கை அனுப்பப்பட்டது. அதிகாரப்பூர்வ பணம் செலுத்தும் இணைப்பு: %s. பணம் செலுத்தியது இன்னும் உறுதி செய்யப்படவில்லை."),
     PREPAID_DONE(
         "Your request to switch to prepaid has been submitted. Please follow the official payment instructions. Would you like to choose another delivery slot?",
         "प्रीपेड में बदलने का अनुरोध भेज दिया गया है। आधिकारिक भुगतान निर्देशों का पालन करें। क्या आप दूसरी डिलीवरी का समय चुनना चाहेंगे?",

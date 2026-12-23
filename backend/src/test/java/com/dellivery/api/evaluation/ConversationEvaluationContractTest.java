@@ -424,4 +424,213 @@ class ConversationEvaluationContractTest {
         node.fieldNames().forEachRemaining(names::add);
         return names;
     }
+
+
+    @Test
+    void returnsOfficialPaymentLinkAfterConfirmation() throws Exception {
+        UUID id = startConversation();
+
+        String link = "https://pay.dellivery.example/" + awb;
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenReturn(paymentShipment(awb, link));
+
+        send(id, "switch to prepaid");
+
+        verify(tmsClient, times(0))
+                .updatePaymentMode(any(), any(), any(), any());
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).contains(link);
+        assertThat(reply).contains("not yet confirmed");
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+
+        verify(tmsClient, times(1))
+                .getShipment(awb, API_KEY);
+    }
+
+    @Test
+    void rejectsUntrustedPaymentLinkInConversation() throws Exception {
+        UUID id = startConversation();
+
+        String maliciousLink = "https://evil.example/" + awb;
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenReturn(paymentShipment(awb, maliciousLink));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).doesNotContain(maliciousLink);
+        assertThat(reply).contains("submitted");
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+    }
+
+    @Test
+    void handlesMissingPaymentLinkSafely() throws Exception {
+        UUID id = startConversation();
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenReturn(paymentShipment(awb, null));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).contains("submitted");
+        assertThat(reply).doesNotContain("https://");
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+    }
+
+    @Test
+    void rejectsPaymentLinkForAnotherShipment() throws Exception {
+        UUID id = startConversation();
+
+        String otherAwb = "DLVSOTHER123";
+        String otherLink = "https://pay.dellivery.example/" + otherAwb;
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenReturn(paymentShipment(otherAwb, otherLink));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).doesNotContain(otherLink);
+        assertThat(reply).contains("submitted");
+    }
+
+    @Test
+    void paymentLinkReadFailureDoesNotRepeatWrite() throws Exception {
+        UUID id = startConversation();
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenThrow(new com.dellivery.tms.TmsClientException(
+                        "Simulated payment link retrieval failure"));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).contains("submitted");
+
+        send(id, "yes");
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+    }
+
+    private com.dellivery.tms.dto.ShipmentDto paymentShipment(
+            String shipmentAwb, String paymentLink) {
+
+        return new com.dellivery.tms.dto.ShipmentDto(
+                shipmentAwb,
+                "Test Brand",
+                "NDR",
+                "PREPAID_PENDING",
+                java.math.BigDecimal.valueOf(399),
+                null,
+                null,
+                false,
+                null,
+                paymentLink);
+    }
+
+    private String paymentReply(UUID id, String text) throws Exception {
+        String response = mockMvc.perform(
+                post("/api/eval/conversations/{id}/messages", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("text", text))))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+
+        return objectMapper.readTree(response)
+                .path("messages")
+                .path(0)
+                .path("text")
+                .asText();
+    }
+
+
+
+    @Test
+    void retrievesPaymentLinkAfterTemporaryDelay() throws Exception {
+        UUID id = startConversation();
+
+        String link = "https://pay.dellivery.example/" + awb;
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenReturn(paymentShipment(awb, null))
+                .thenReturn(paymentShipment(awb, link));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).contains(link);
+        assertThat(reply).contains("not yet confirmed");
+
+        verify(tmsClient, times(2))
+                .getShipment(awb, API_KEY);
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+    }
+
+    @Test
+    void recoversPaymentLinkAfterTemporaryReadFailure() throws Exception {
+        UUID id = startConversation();
+
+        String link = "https://pay.dellivery.example/" + awb;
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenThrow(new com.dellivery.tms.TmsClientException(
+                        "Temporary read failure"))
+                .thenReturn(paymentShipment(awb, link));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).contains(link);
+
+        verify(tmsClient, times(2))
+                .getShipment(awb, API_KEY);
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+    }
+
+    @Test
+    void stopsPaymentLinkRetrievalAfterMaximumAttempts() throws Exception {
+        UUID id = startConversation();
+
+        when(tmsClient.getShipment(awb, API_KEY))
+                .thenReturn(paymentShipment(awb, null));
+
+        send(id, "switch to prepaid");
+
+        String reply = paymentReply(id, "yes");
+
+        assertThat(reply).contains("submitted");
+        assertThat(reply).doesNotContain("https://");
+
+        verify(tmsClient, times(3))
+                .getShipment(awb, API_KEY);
+
+        verify(tmsClient, times(1))
+                .updatePaymentMode(any(), any(), any(), eq(API_KEY));
+    }
+
 }

@@ -477,8 +477,93 @@ public class ConversationAgentService {
         // Requesting a payment-mode change does not prove that payment was received.
         conversation.setWorkflowStatus("ACTIVE", now);
         recordTimeline(conversation, "prepaid", "PREPAID_REQUESTED", "Customer confirmed prepaid request", now);
+        String paymentReply = msg(conversation, PREPAID_DONE);
+
+        var paymentLogger = org.slf4j.LoggerFactory.getLogger(
+                ConversationAgentService.class);
+
+        final int maxReadAttempts = 3;
+
+        for (int attempt = 1; attempt <= maxReadAttempts; attempt++) {
+
+            try {
+                var currentShipment = apiKey == null
+                        ? tmsClient.getShipment(shipment.getAwb())
+                        : tmsClient.getShipment(shipment.getAwb(), apiKey);
+
+                if (currentShipment == null) {
+
+                    paymentLogger.warn(
+                            "Payment link retrieval returned no shipment; attempt={}",
+                            attempt);
+
+                } else if (!shipment.getAwb().equals(
+                        currentShipment.awb())) {
+
+                    paymentLogger.warn(
+                            "Payment link retrieval rejected: shipment mismatch");
+
+                    break;
+
+                } else if (!"PREPAID_PENDING".equalsIgnoreCase(
+                        currentShipment.paymentMode())) {
+
+                    paymentLogger.warn(
+                            "Payment link retrieval: prepaid state not available; attempt={}",
+                            attempt);
+
+                } else if (currentShipment.paymentLink() == null
+                        || currentShipment.paymentLink().isBlank()) {
+
+                    paymentLogger.warn(
+                            "Payment link not available yet; attempt={}",
+                            attempt);
+
+                } else {
+
+                    var paymentLink = PaymentLinkValidator.validate(
+                            currentShipment.paymentLink(),
+                            shipment.getAwb());
+
+                    if (paymentLink.isPresent()) {
+
+                        paymentReply = msg(conversation,
+                                LocalizedReply.PREPAID_LINK)
+                                .formatted(paymentLink.get());
+
+                        paymentLogger.info(
+                                "Official payment link retrieved successfully; attempt={}",
+                                attempt);
+
+                    } else {
+
+                        paymentLogger.warn(
+                                "Payment link rejected by security validation");
+                    }
+
+                    break;
+                }
+
+            } catch (TmsClientException exception) {
+
+                paymentLogger.warn(
+                        "Payment link retrieval failed; attempt={}, errorType={}",
+                        attempt,
+                        exception.getClass().getSimpleName());
+            }
+
+            if (attempt < maxReadAttempts) {
+                try {
+                    Thread.sleep(500L);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+
         return saveReply(conversation, request, "PREPAID_REQUESTED",
-                msg(conversation, PREPAID_DONE), now);
+                paymentReply, now);
     }
 
     private ConversationMessageResponse handleOptOut(ConversationEntity conversation,
