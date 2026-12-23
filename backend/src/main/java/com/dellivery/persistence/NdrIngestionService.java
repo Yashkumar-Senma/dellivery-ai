@@ -117,6 +117,12 @@ public class NdrIngestionService {
             Instant now = Instant.now();
             ShipmentEntity shipment = shipmentRepository.findByTenantIdAndAwb(tenantId, event.awb())
                     .orElseGet(() -> new ShipmentEntity(tenantId, event.awb(), now));
+            // Initialize status from the open NDR feed.
+            // Preserve previously recorded shipment outcomes.
+            if (shipment.getStatus() == null || shipment.getStatus().isBlank()) {
+                shipment.setStatus("NDR");
+            }
+
             if (event.brand() != null) shipment.setBrand(event.brand());
             if (event.paymentMode() != null) shipment.setPaymentMode(event.paymentMode());
             if (event.codAmount() != null) shipment.setCodAmount(event.codAmount());

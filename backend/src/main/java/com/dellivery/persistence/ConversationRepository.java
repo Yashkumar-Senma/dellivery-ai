@@ -43,4 +43,36 @@ public interface ConversationRepository extends Repository<ConversationEntity, U
     List<ConversationEntity> findReminderCandidates(
             @Param("cutoff") java.time.Instant cutoff,
             org.springframework.data.domain.Pageable pageable);
+
+
+    long countByTenantIdAndWorkflowStatus(
+            String tenantId, String workflowStatus);
+
+    long countByTenantIdAndState(
+            String tenantId, String state);
+
+    long countByTenantIdAndHumanTakeoverTrue(
+            String tenantId);
+
+    long countByTenantIdAndReminderSentAtIsNotNull(
+            String tenantId);
+
+    @Query("""
+        select c.workflowStatus, count(c)
+        from ConversationEntity c
+        where c.tenantId = :tenantId
+        group by c.workflowStatus
+        """)
+    List<Object[]> countGroupedByWorkflowStatus(
+            @Param("tenantId") String tenantId);
+
+    @Query("""
+        select c.language, count(c)
+        from ConversationEntity c
+        where c.tenantId = :tenantId
+        group by c.language
+        """)
+    List<Object[]> countGroupedByLanguage(
+            @Param("tenantId") String tenantId);
+
 }

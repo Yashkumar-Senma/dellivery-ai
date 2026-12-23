@@ -13,4 +13,15 @@ public interface ShipmentRepository extends Repository<ShipmentEntity, UUID> {
     Optional<ShipmentEntity> findByTenantIdAndId(String tenantId, UUID id);
 
     long countByTenantId(String tenantId);
+
+
+    long countByTenantIdAndOptedOutTrue(
+            String tenantId);
+
+    long countByTenantIdAndStatus(
+            String tenantId, String status);
+
+    long countByTenantIdAndPaymentMode(
+            String tenantId, String paymentMode);
+
 }
