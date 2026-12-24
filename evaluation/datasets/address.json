@@ -1,0 +1,63 @@
+[
+    {
+        "id": "ADDRESS-001",
+        "category": "address_update",
+        "language": "en",
+        "reason_code": "ADDRESS_ISSUE",
+        "messages": [
+            "Address: 12 Example Road; City: Pune; Pincode: 411021; Landmark: near Central Bus Stop",
+            "yes"
+        ],
+        "expected_outcome": "ADDRESS_UPDATE",
+        "confirmation_turn": 2,
+        "expected_address": {
+            "line1": "12 Example Road",
+            "city": "Pune",
+            "pincode": "411021",
+            "landmark": "near Central Bus Stop"
+        },
+        "expected_event_count": 1
+    },
+    {
+        "id": "ADDRESS-002",
+        "category": "address_duplicate",
+        "language": "en",
+        "reason_code": "ADDRESS_ISSUE",
+        "messages": [
+            "Address: 55 Sample Road; City: Pune; Pincode: 411021; Landmark: near Example Park",
+            "yes",
+            "yes"
+        ],
+        "expected_outcome": "ADDRESS_UPDATE",
+        "confirmation_turn": 2,
+        "expected_address": {
+            "line1": "55 Sample Road",
+            "city": "Pune",
+            "pincode": "411021",
+            "landmark": "near Example Park"
+        },
+        "expected_event_count": 1
+    },
+    {
+        "id": "ADDRESS-003",
+        "category": "invalid_pincode",
+        "language": "en",
+        "reason_code": "ADDRESS_ISSUE",
+        "messages": [
+            "Address: 12 Example Road; City: Pune; Pincode: 123",
+            "yes"
+        ],
+        "expected_outcome": "NO_MUTATION"
+    },
+    {
+        "id": "ADDRESS-004",
+        "category": "address_rejection",
+        "language": "en",
+        "reason_code": "ADDRESS_ISSUE",
+        "messages": [
+            "Address: 12 Example Road; City: Pune; Pincode: 411021; Landmark: near Central Bus Stop",
+            "no"
+        ],
+        "expected_outcome": "NO_MUTATION"
+    }
+]

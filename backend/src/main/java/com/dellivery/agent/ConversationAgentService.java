@@ -764,7 +764,7 @@ public class ConversationAgentService {
         return ConversationLanguage.isOptOut(message);
     }
 
-    private boolean requestsHumanAgent(String message) {
+    static boolean requestsHumanAgent(String message) {
         String normalized = ConversationLanguage.normalize(message);
 
         return normalized.matches(
@@ -772,7 +772,14 @@ public class ConversationAgentService {
                 + "|speak to a human|talk to an agent"
                 + "|customer support|customer care"
                 + "|connect me to a human|talk to customer care"
-                + "|i want to speak to a human"
+                + "|i want to speak to a human(?: agent)?"
+                + "|(?:please )?(?:talk|speak) to (?:a human agent|an agent|customer support)"
+                + "|(?:please )?connect me (?:to|with) (?:a human agent|an agent|customer support)"
+                + "|(?:i want|i need|i would like) to (?:talk|speak) (?:to|with) (?:a human(?: agent)?|an agent|customer support|customer care)"
+                + "|(?:can|could) i (?:talk|speak) (?:to|with) (?:a human(?: agent)?|an agent|customer support)"
+                + "|(?:please )?(?:transfer|escalate) (?:me|this) to (?:a human(?: agent)?|an agent|customer support)"
+                + "|i need human assistance"
+                + "|i need a human agent"
                 + "|agent se baat karni hai"
                 + "|customer care se baat karni hai"
                 + "|मुझे एजेंट से बात करनी है"
