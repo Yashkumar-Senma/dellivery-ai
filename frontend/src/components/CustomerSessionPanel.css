@@ -1,0 +1,99 @@
+.customer-session-panel {
+  padding: 16px;
+  margin: 14px 0;
+  border: 1px solid #dbe5e1;
+  border-radius: 12px;
+  background: #f8faf9;
+  color: #172b26;
+}
+
+.customer-session-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.customer-session-heading svg {
+  color: #008069;
+  flex-shrink: 0;
+}
+
+.customer-session-heading h3 {
+  margin: 0 0 5px;
+  font-size: 15px;
+}
+
+.customer-session-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.customer-session-url {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px;
+  margin-top: 14px;
+  border: 1px solid #dbe5e1;
+  border-radius: 7px;
+  background: white;
+  color: #334155;
+  font-size: 12px;
+}
+
+.customer-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.customer-session-actions button,
+.customer-session-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border: 1px solid #dbe5e1;
+  border-radius: 7px;
+  background: white;
+  color: #075e54;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.customer-session-actions button:first-child {
+  background: #008069;
+  border-color: #008069;
+  color: white;
+}
+
+.customer-session-actions button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.customer-session-actions .customer-session-revoke {
+  color: #b42318;
+}
+
+.customer-session-expiry,
+.customer-session-warning {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.6;
+  margin: 9px 0 0;
+}
+
+.customer-session-error {
+  color: #b42318;
+  font-size: 12px;
+}
+
+.customer-session-notice {
+  color: #008069;
+  font-size: 12px;
+}

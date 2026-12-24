@@ -18,6 +18,7 @@ import useConversation from '../hooks/useConversation';
 
 import ChatMessage from '../components/ChatMessage';
 import TakeoverControls from '../components/TakeoverControls';
+import CustomerSessionPanel from '../components/CustomerSessionPanel';
 import StatusBadge from '../components/StatusBadge';
 
 import {
@@ -360,6 +361,21 @@ export default function ConversationsPage() {
                     refreshAll();
                   }}
                 />
+              )}
+
+              {conversation &&
+                conversation.conversationId === selectedId && (
+                  <CustomerSessionPanel
+                    key={selectedId}
+                    apiKey={apiKey}
+                    conversationId={selectedId}
+                    disabled={
+                      conversation.state === 'CLOSED' ||
+                      conversation.workflowStatus === 'COMPLETED' ||
+                      Boolean(selectedCase?.optedOut) ||
+                      Boolean(conversationError)
+                    }
+                  />
               )}
 
               {conversation?.humanTakeover && (

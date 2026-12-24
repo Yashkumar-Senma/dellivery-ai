@@ -14,6 +14,7 @@ import DashboardLayout from './layouts/DashboardLayout';
 import { LoadingState } from './components/LoadingState';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const CustomerChatPage = lazy(() => import('./pages/CustomerChatPage'));
 const OverviewPage = lazy(() => import('./pages/OverviewPage'));
 const ConversationsPage = lazy(() => import('./pages/ConversationsPage'));
 const NdrCasesPage = lazy(() => import('./pages/NdrCasesPage'));
@@ -71,6 +72,15 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginRoute />} />
+
+      <Route
+        path="/chat"
+        element={
+          <LazyPage>
+            <CustomerChatPage />
+          </LazyPage>
+        }
+      />
 
       <Route
         element={

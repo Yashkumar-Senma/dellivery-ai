@@ -405,4 +405,433 @@ class OpsDashboardIntegrationTest {
                                 .header("Authorization", bearer()))
                 .andExpect(status().isNotFound());
     }
+
+    @Autowired
+    private com.dellivery.customer.CustomerChatService customerChatService;
+
+    @Autowired
+    private com.dellivery.persistence.CustomerChatSessionRepository customerSessionRepository;
+
+    private String createCustomerToken() {
+        return customerChatService.createSession(
+                tenantId,
+                conversationId,
+                apiKey
+        ).token();
+    }
+
+    @Test
+    void customerSessionUsesHashedToken() {
+
+        String token = createCustomerToken();
+
+        assertThat(token).hasSize(43);
+
+        String hash =
+                com.dellivery.customer.CustomerChatToken.hash(token);
+
+        var session = customerSessionRepository
+                .findByTokenHash(hash)
+                .orElseThrow();
+
+        assertThat(session.getTokenHash())
+                .hasSize(64)
+                .isNotEqualTo(token);
+
+        assertThat(session.getTenantId())
+                .isEqualTo(tenantId);
+
+        assertThat(session.getConversationId())
+                .isEqualTo(conversationId);
+    }
+
+    @Test
+    void customerCanReadOpeningWithoutOperatorKey() {
+
+        String token = createCustomerToken();
+
+        var chat = customerChatService.getChat(token);
+
+        assertThat(chat.messages()).isNotEmpty();
+
+        assertThat(chat.messages().get(0).role())
+                .isEqualTo("ASSISTANT");
+    }
+
+    @Test
+    void customerResponseDoesNotExposeInternalCredentials()
+            throws Exception {
+
+        String token = createCustomerToken();
+
+        String response = objectMapper.writeValueAsString(
+                customerChatService.getChat(token));
+
+        assertThat(response)
+                .doesNotContain(apiKey)
+                .doesNotContain(token)
+                .doesNotContain(tenantId)
+                .doesNotContain(conversationId.toString());
+
+        assertThat(objectMapper.readTree(response)
+                .has("conversationId")).isFalse();
+    }
+
+    @Test
+    void customerRejectsInvalidToken() {
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.getChat("invalid-token"))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(error -> {
+                    var exception =
+                            (org.springframework.web.server.ResponseStatusException) error;
+
+                    assertThat(exception.getStatusCode().value())
+                            .isEqualTo(401);
+                });
+    }
+
+    @Test
+    void customerRejectsUnknownWellFormedToken() {
+
+        String unknown =
+                com.dellivery.customer.CustomerChatToken.generate();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.getChat(unknown))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void customerRejectsExpiredSession() {
+
+        String token =
+                com.dellivery.customer.CustomerChatToken.generate();
+
+        Instant now = Instant.now();
+
+        customerSessionRepository.save(
+                new com.dellivery.persistence.CustomerChatSessionEntity(
+                        tenantId,
+                        conversationId,
+                        com.dellivery.customer.CustomerChatToken.hash(token),
+                        now.minusSeconds(3600),
+                        now.minusSeconds(1)));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.getChat(token))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void regeneratingCustomerLinkInvalidatesPreviousToken() {
+
+        String first = createCustomerToken();
+        String second = createCustomerToken();
+
+        assertThat(first).isNotEqualTo(second);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.getChat(first))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class);
+
+        assertThat(customerChatService.getChat(second)
+                .messages()).isNotEmpty();
+    }
+
+    @Test
+    void revokingCustomerLinkBlocksReadingAndSending() {
+
+        String token = createCustomerToken();
+
+        customerChatService.revokeSessions(
+                tenantId, conversationId);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.getChat(token))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.sendMessage(
+                        token, "revoked-test", "hello"))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void customerMessageRetryDoesNotDuplicateHistory() {
+
+        String token = createCustomerToken();
+
+        customerChatService.sendMessage(
+                token,
+                "duplicate-test",
+                "I want to speak to a human agent.");
+
+        var first = customerChatService.getChat(token);
+
+        customerChatService.sendMessage(
+                token,
+                "duplicate-test",
+                "I want to speak to a human agent.");
+
+        var second = customerChatService.getChat(token);
+
+        assertThat(second.messages())
+                .hasSameSizeAs(first.messages());
+
+        assertThat(second.humanTakeover()).isTrue();
+    }
+
+    @Test
+    void customerRejectsBlankMessage() {
+
+        String token = createCustomerToken();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.sendMessage(
+                        token, "blank-test", "   "))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(error -> {
+                    var exception =
+                            (org.springframework.web.server.ResponseStatusException) error;
+
+                    assertThat(exception.getStatusCode().value())
+                            .isEqualTo(400);
+                });
+    }
+
+    @Test
+    void customerSessionCannotBeCreatedForAnotherTenant()
+            throws Exception {
+
+        String otherKey =
+                "customer-other-key-" + UUID.randomUUID();
+
+        createConversation(
+                otherKey,
+                "customer-other-awb-" + UUID.randomUUID());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.createSession(
+                        tenantId,
+                        conversationId,
+                        otherKey))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(error -> {
+                    var exception =
+                            (org.springframework.web.server.ResponseStatusException) error;
+
+                    assertThat(exception.getStatusCode().value())
+                            .isEqualTo(403);
+                });
+    }
+
+    @Test
+    void customerMessageLimitIsEnforcedByService() {
+
+        String token = createCustomerToken();
+
+        customerChatService.sendMessage(
+                token,
+                "limit-0",
+                "I want to speak to a human agent.");
+
+        for (int i = 1; i < 10; i++) {
+            customerChatService.sendMessage(
+                    token,
+                    "limit-" + i,
+                    "Hello");
+        }
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> customerChatService.sendMessage(
+                        token, "limit-10", "Hello"))
+                .isInstanceOf(
+                        org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(error -> {
+                    var exception =
+                            (org.springframework.web.server.ResponseStatusException) error;
+
+                    assertThat(exception.getStatusCode().value())
+                            .isEqualTo(429);
+                });
+    }
+
+    @Test
+    void customerMessageAppearsBeforeAssistantReply() {
+
+        Instant timestamp = Instant.now().plusSeconds(10);
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId,
+                conversationId,
+                "ordering-turn-1",
+                "ASSISTANT",
+                "Please confirm your delivery request.",
+                "CONFIRMATION",
+                timestamp));
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId,
+                conversationId,
+                "ordering-turn-1",
+                "USER",
+                "Please deliver tomorrow.",
+                null,
+                timestamp));
+
+        var messages = messageRepository
+                .findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(
+                        tenantId, conversationId)
+                .stream()
+                .filter(message ->
+                        "ordering-turn-1".equals(message.getMessageId()))
+                .toList();
+
+        assertThat(messages)
+                .extracting(ConversationMessageEntity::getRole)
+                .containsExactly("USER", "ASSISTANT");
+    }
+
+    @Test
+    void multipleConversationTurnsRemainCorrectlyOrdered() {
+
+        Instant firstTime = Instant.now().plusSeconds(10);
+        Instant secondTime = firstTime.plusSeconds(1);
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId, conversationId,
+                "ordering-turn-z", "ASSISTANT",
+                "Please confirm.", "CONFIRMATION", firstTime));
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId, conversationId,
+                "ordering-turn-z", "USER",
+                "Deliver tomorrow.", null, firstTime));
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId, conversationId,
+                "ordering-turn-a", "ASSISTANT",
+                "Request received.", "TEST_REPLY", secondTime));
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId, conversationId,
+                "ordering-turn-a", "USER",
+                "Yes", null, secondTime));
+
+        var messages = messageRepository
+                .findAllByTenantIdAndConversationIdOrderByCreatedAtAscIdAsc(
+                        tenantId, conversationId)
+                .stream()
+                .filter(message ->
+                        message.getMessageId().startsWith("ordering-turn-"))
+                .toList();
+
+        assertThat(messages)
+                .extracting(message ->
+                        message.getMessageId() + ":" + message.getRole())
+                .containsExactly(
+                        "ordering-turn-z:USER",
+                        "ordering-turn-z:ASSISTANT",
+                        "ordering-turn-a:USER",
+                        "ordering-turn-a:ASSISTANT");
+    }
+
+    @Test
+    void customerAndOperationsViewsUseSameMessageOrdering()
+            throws Exception {
+
+        String token = createCustomerToken();
+        Instant timestamp = Instant.now().plusSeconds(10);
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId, conversationId,
+                "ordering-api-test", "ASSISTANT",
+                "Please confirm.", "CONFIRMATION", timestamp));
+
+        messageRepository.save(new ConversationMessageEntity(
+                tenantId, conversationId,
+                "ordering-api-test", "USER",
+                "Deliver tomorrow.", null, timestamp));
+
+        var customerMessages = customerChatService.getChat(token)
+                .messages()
+                .stream()
+                .filter(message ->
+                        "ordering-api-test".equals(message.messageId()))
+                .map(message -> message.role())
+                .toList();
+
+        String response = mockMvc.perform(
+                        get("/api/ops/conversations/" + conversationId)
+                                .header("Authorization", bearer()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        JsonNode messages = objectMapper.readTree(response)
+                .path("messages");
+
+        List<String> operationsRoles = new java.util.ArrayList<>();
+
+        for (JsonNode message : messages) {
+            if ("ordering-api-test".equals(
+                    message.path("messageId").asText())) {
+
+                operationsRoles.add(
+                        message.path("role").asText());
+            }
+        }
+
+        assertThat(customerMessages)
+                .containsExactly("USER", "ASSISTANT");
+
+        assertThat(operationsRoles)
+                .containsExactlyElementsOf(customerMessages);
+    }
+
+    @Test
+    void duplicateCustomerMessagePreservesOrderedHistory() {
+
+        String token = createCustomerToken();
+
+        customerChatService.sendMessage(
+                token,
+                "ordering-retry-test",
+                "I want to speak to a human agent.");
+
+        var beforeRetry = customerChatService.getChat(token);
+
+        customerChatService.sendMessage(
+                token,
+                "ordering-retry-test",
+                "I want to speak to a human agent.");
+
+        var afterRetry = customerChatService.getChat(token);
+
+        assertThat(afterRetry.messages())
+                .containsExactlyElementsOf(beforeRetry.messages());
+
+        assertThat(afterRetry.messages()
+                .stream()
+                .filter(message ->
+                        "customer-ordering-retry-test"
+                                .equals(message.messageId()))
+                .map(message -> message.role())
+                .toList())
+                .containsExactly("USER", "ASSISTANT");
+
+        assertThat(afterRetry.humanTakeover()).isTrue();
+    }
+
 }
