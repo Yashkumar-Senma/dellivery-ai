@@ -1,26 +1,25 @@
 # Phase 9 - PostgreSQL Integration
 
-## Database configuration
+## Configuration
 
 - PostgreSQL server: 17.10.
 - PostgreSQL client: 18.3.
 - Database: dellivery.
-- Dedicated application role: dellivery_app.
+- Application role: dellivery_app.
 - Database encoding: UTF8.
 - Spring Boot profile: postgres.
-- Credentials supplied through environment variables.
 - Hibernate schema management: validate.
-- Flyway manages database migrations.
+- Flyway-managed database migrations.
+- Credentials supplied through environment variables.
 
 ## Verified results
 
-- PostgreSQL application authentication successful.
 - Backend health endpoint returned UP.
 - All 11 Flyway migrations applied successfully.
-- Ten database tables created, including Flyway history.
-- Hindi and Tamil Unicode character-count checks passed.
-- Hindi customer conversation completed successfully.
-- Confirmation-before-write-back checks passed.
+- Ten database tables created.
+- Hindi and Tamil Unicode checks passed.
+- Complete Hindi customer conversation verified.
+- Six confirmation safety checks passed.
 - TMS delivery reattempt successfully scheduled.
 - COD amount and payment mode preserved.
 - Five conversation messages persisted.
@@ -31,34 +30,44 @@
 - Five duplicate confirmation replay checks passed.
 - Exactly one TMS reattempt event recorded.
 
-## Environment variables
+## Required database environment variables
 
 DB_HOST
 DB_PORT
 DB_NAME
 DB_USERNAME
 DB_PASSWORD
+
+## Required stable application secrets
+
 EVAL_ENCRYPTION_KEY
 DELLIVERY_CUSTOMER_IDENTITY_SECRET
 
-Encryption and customer identity secrets must remain
-stable across application restarts.
+Never commit actual credentials or encryption secrets.
 
-## Start backend
+## Local startup
 
 From the backend directory:
 
     mvn spring-boot:run "-Dspring-boot.run.profiles=postgres"
 
+## Deployment plan
+
+- GitHub public source repository.
+- Vercel React frontend.
+- Render Spring Boot backend.
+- Managed PostgreSQL database.
+- Existing AWS Bedrock integration.
+- Existing TMS sandbox integration.
+
+AWS EC2 and RDS access is unavailable.
+
 ## Limitations
 
-- PostgreSQL verification was performed locally.
-- Cloud database deployment remains pending.
-- Persistence comparisons do not cover every possible
-  database failure or concurrent request scenario.
-- Restart logs should be retained separately as evidence.
-- PowerShell response decoding may display garbled Unicode
-  despite correct browser and database encoding.
+- Cloud deployment remains pending.
 - Previous H2 development data was not migrated.
-- Sandbox results do not establish actual delivery recovery
+- Restart logs should be retained as additional evidence.
+- Persistence checks do not cover every failure scenario.
+- PowerShell may incorrectly decode UTF-8 responses.
+- Sandbox tests do not establish real delivery recovery
   rates or financial savings.
