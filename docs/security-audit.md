@@ -37,3 +37,13 @@ A fingerprint-specific exception is recorded in
 
 Automated secret scanning cannot guarantee the absence
 of every possible credential or sensitive data exposure.
+## Deployment configuration false positive
+
+Gitleaks flagged lines 29-30 of .env.example
+in commit a404d4a.
+
+The flagged content was reviewed and confirmed
+to contain no actual credentials.
+
+A fingerprint-specific exception was added.
+All global detection rules remain enabled.
