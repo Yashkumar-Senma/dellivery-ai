@@ -1,0 +1,15 @@
+target/
+.git/
+.github/
+.idea/
+.vscode/
+.env
+.env.*
+*.log
+*.zip
+*.pem
+*.key
+*.p12
+*.jks
+chat.json
+bedrock-test.json
