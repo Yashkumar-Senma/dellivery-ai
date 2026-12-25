@@ -1,91 +1,528 @@
-# Dellivery AI
+﻿# Dellivery AI - Intelligent NDR Resolution Agent
 
-Monorepo for **Dellivery AI — Intelligent NDR Resolution Agent**. It contains a Spring Boot API and a React/Vite web application, with the current backend foundation covering TMS connectivity, tenant-scoped NDR persistence, ingestion, and development-only operations.
+An AI-powered, multilingual delivery exception resolution platform
+that helps customers resolve failed COD deliveries through conversational
+assistance and reliable TMS write-backs.
 
-## Repository layout
+## Live application
 
-- `backend/` — Java 21, Spring Boot 3.5.16, Maven, Spring Data JPA, validation, Spring AI 1.1.0, and AWS Bedrock Converse.
-- `frontend/` — React 19 and Vite 7 application; the Vite development server proxies `/api` requests to the backend.
-- `docs/` — Architecture and project documentation.
-- `evaluation/` — Reserved for future evaluation datasets and criteria.
-- `.env.example` — PostgreSQL and TMS environment variable names. It contains no credentials.
+- Operations console: https://dellivery-ai.vercel.app
+- Backend API: https://dellivery-ai-backend.onrender.com
+- Health endpoint: https://dellivery-ai-backend.onrender.com/api/health
+- Repository: https://github.com/Yashkumar-Senma/dellivery-ai
 
-## Run locally (no PostgreSQL required)
+The backend uses Render's free hosting tier. The first request after
+inactivity may require additional startup time.
 
-The backend defaults to the `local` profile, which uses an in-memory H2 database. Start the API from `backend/`:
+## Business problem
+
+Dellivery handles shipments for approximately 2,000 D2C brands.
+Around 18% of COD shipments fail on the first delivery attempt.
+
+Manual NDR resolution creates operational delays, unnecessary returns,
+customer dissatisfaction and additional logistics costs.
+
+Dellivery AI helps resolve these exceptions by collecting customer
+instructions, validating them, requesting confirmation and updating
+the transport management system.
+
+## Key features
+
+### Customer experience
+
+- WhatsApp-style browser-based customer chat.
+- English, Hindi, Hinglish and Tamil support.
+- Reason-specific conversation opening.
+- Delivery reattempt scheduling.
+- Address correction and pincode validation.
+- COD-to-prepaid conversion.
+- Return-to-origin workflow.
+- Explicit confirmation before business mutations.
+- Customer opt-out and polite abuse handling.
+- Configurable one-time reminder.
+
+### Operations console
+
+- Tenant-scoped operations dashboard.
+- NDR case management and filtering.
+- Shipment timeline.
+- Multilingual conversation transcripts.
+- Human takeover and AI automation release.
+- Escalation management.
+- Operational analytics.
+- Secure customer chat link generation and revocation.
+
+### Reliability and safety
+
+- Persistent idempotency keys.
+- Bounded TMS retries and rate limiting.
+- Tenant-scoped database relationships.
+- Encrypted evaluator credentials.
+- Hashed customer session tokens.
+- Customer session expiration and revocation.
+- Customer message rate limiting.
+- PII masking before AI classification.
+- Deterministic business-rule enforcement.
+- Frontend error boundary and recovery screen.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite 7, JavaScript |
+| Backend | Java 21, Spring Boot 3.5.16 |
+| AI integration | Spring AI, AWS Bedrock Converse |
+| AI model | Claude Haiku 4.5 |
+| Persistence | Spring Data JPA, PostgreSQL |
+| Local database | H2 |
+| Database migrations | Flyway |
+| Backend testing | JUnit, Mockito, Spring Boot Test |
+| Evaluation | Python |
+| Frontend hosting | Vercel |
+| Backend hosting | Render, Docker |
+| Production database | Neon PostgreSQL |
+| Version control | Git, GitHub |
+
+## System architecture
+
+    Customer Chat / Operations Console
+                   |
+              React + Vite
+                 Vercel
+                   |
+               HTTPS API
+                   |
+          Spring Boot on Render
+                   |
+          Conversation Agent Service
+             /        |         \
+        Bedrock    PostgreSQL    TMS Sandbox
+        Spring AI     Neon       REST APIs
+
+See ARCHITECTURE.md for detailed component responsibilities,
+data relationships, security controls and engineering trade-offs.
+
+## Repository structure
+
+    dellivery-ai/
+    |-- backend/
+    |-- frontend/
+    |-- evaluation/
+    |-- docs/
+    |-- README.md
+    |-- ARCHITECTURE.md
+    |-- .env.example
+    |-- .gitignore
+    `-- .gitleaksignore
+
+## Implementation status
+
+| Milestone | Implementation |
+|---|---|
+| M1 - Discovery | Business analysis, pilot goals, scope and risks |
+| M2 - TMS integration | Pagination, rate limiting, retries and ingestion |
+| M3 - Conversation agent | Multilingual NDR resolution workflows |
+| M4 - Write-back | Confirmed actions, persistent idempotency and timeline |
+| M5 - Operations console | Dashboard, cases, conversations and takeover |
+| M6 - Safety | PII masking, opt-out, validation and tenant isolation |
+
+The milestone table describes implemented functionality, not an
+official competition score or certification.
+
+## Local development
+
+### Prerequisites
+
+- Java 21
+- Maven 3.9 recommended
+- Node.js 20.19+ or 22.12+
+- npm
+- Python 3 for the evaluation runner
+- Valid TMS sandbox credentials for live workflows
+- Authorized AWS Bedrock credentials for AI inference
+- PostgreSQL when using the postgres profile
+
+### Backend with H2
+
+From the repository root, in PowerShell:
 
 ```powershell
-mvn spring-boot:run
+$env:SPRING_PROFILES_ACTIVE = "local"
+$env:SERVER_PORT = "8081"
+
+mvn -f backend/pom.xml spring-boot:run
 ```
 
-In another terminal, start the frontend from `frontend/`:
+The local profile uses an in-memory H2 database.
+
+Backend health:
+
+    http://localhost:8081/api/health
+
+### Frontend
+
+Open another terminal:
 
 ```powershell
-npm install
+Set-Location frontend
+npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The landing page calls `GET /api/health` through the Vite proxy and displays the actual API connection state. The API listens on port 8080; the Vite development server listens on port 5173.
+Open:
 
-## PostgreSQL profile
+    http://localhost:5173
 
-The separate `postgres` profile reads connection details from environment variables. Configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, and `DB_PASSWORD` in the process environment (see `.env.example` for the variable names), then run the backend with `SPRING_PROFILES_ACTIVE=postgres`. The `.env` file format is a template only; Spring Boot does not automatically load `.env` files. Never commit populated environment files or credentials. Flyway applies schema migrations for both H2 and PostgreSQL; Hibernate validates the migrated schema.
+The Vite development proxy forwards API requests to port 8081
+by default. Set BACKEND_URL to override the target.
 
-## Dellivery TMS integration
+### PostgreSQL profile
 
-The backend uses Spring `RestClient` against `TMS_BASE_URL` (defaults to the verified sandbox base URL) and sends `Authorization: Bearer <key>` using `TMS_API_KEY`. Supply both through the process environment; `.env.example` is only a variable-name template and is not automatically loaded by Spring Boot. Explicit per-request API-key overloads are available on the TMS client for evaluation callers.
+Create a dedicated UTF-8 PostgreSQL database and application role.
 
-Implemented TMS reads include NDR page retrieval, page-by-page processing through `forEachNdrPage`, shipment lookup, and pincode lookup. Shipment reattempt, address update, prepaid conversion, RTO, and opt-out writes require the caller to provide a stable idempotency key. Each outbound attempt—including retries—is counted by a per-API-key rolling 30-request/60-second limiter. Throttling and transient failures receive bounded retry attempts; `Retry-After` is honored for HTTP 429. Connection and read timeouts are configured.
+Configure the following environment variables:
 
-When running the default `local` profile, `GET /api/dev/tms/status` makes a single open-NDR request with `per_page=1`. It returns only connectivity and pagination metadata (never event data or credentials); it returns HTTP 503 when the TMS is unavailable. The endpoint is not registered outside the `local` profile. The TMS probe requires a valid API key, but application startup does not.
+- DB_HOST
+- DB_PORT
+- DB_NAME
+- DB_USERNAME
+- DB_PASSWORD
 
-## Tenant-scoped persistence and ingestion
-
-The Flyway schema creates tenant, shipment, NDR case, conversation, shipment timeline, and persistent idempotency-key tables. Database unique constraints are tenant-scoped (including NDR IDs and shipment AWBs), and composite foreign keys prevent child records from referencing another tenant's parent. Tenant-data repositories expose only tenant-scoped queries. NDR pages are processed in separate transactions and deduplicated by `(tenant_id, ndr_id)`; each case initializes one conversation, a shipment row, and a deduplicated NDR-attempt timeline event. Customer/address/item fields are stored as source JSON in the tenant-scoped NDR record; API responses and logs do not expose them.
-
-Local-only development routes:
-
-- `POST /api/dev/tenants` registers/reactivates a tenant using `tenantId` and `displayName`.
-- `POST /api/dev/tenants/{tenantId}/tms/ingest` manually ingests the open NDR feed for that tenant.
-- `GET /api/dev/tenants/{tenantId}/summary` returns counts only, without shipment identifiers or customer data.
-
-Background polling is disabled by default. To enable it, set `DELLIVERY_POLLING_ENABLED=true`, provide `DELLIVERY_POLLING_TENANT_ID`, and optionally configure ISO-8601 `DELLIVERY_POLLING_DELAY` (default `PT5M`) and `DELLIVERY_POLLING_PAGE_SIZE` (default `50`). The verified TMS NDR contract has no tenant field, so the poller deliberately processes exactly one configured tenant; do not enable it until the feed's tenant ownership is confirmed. The development endpoints are available only in the `local` profile and are not an authentication mechanism.
-
-Persistent TMS action keys are stored per tenant with action type, state, and a SHA-256 payload fingerprint (the raw action payload is not stored in this table). Repeating a successfully completed request with the same key and payload is a no-op; reusing that key for a different action or payload is rejected. External TMS calls continue to receive the same caller-owned key.
-
-## Conversation agent and evaluation API
-
-Conversation turns are persisted in tenant-scoped `conversation_message` rows. The evaluator API is enabled only when `EVAL_ENABLED=true` and uses this exact contract:
-
-- `POST /api/eval/conversations` with `{"awb":"...","tms_api_key":"..."}`. It retrieves the real open NDR, derives the evaluator tenant server-side, and creates or reuses persisted shipment/NDR/conversation records. Response: `{"conversation_id":"...","messages":[{"text":"..."}]}`.
-- `POST /api/eval/conversations/{conversationId}/messages` with `{"text":"..."}`. Tenant identity and TMS credentials are recovered from the persisted conversation. Response: `{"messages":[{"text":"..."}]}`.
-
-Set `EVAL_ENCRYPTION_KEY` to a random secret of at least 32 bytes whenever enabling the evaluator API. The evaluator TMS key is stored encrypted with AES-GCM; its HMAC-derived tenant ID is stable for repeated starts using the same evaluator key. Never log request bodies or expose TMS keys. Access is protected only by the high-entropy conversation ID, so expose these routes only to the trusted competition environment.
-
-The initial workflow supports only re-attempts: capture a valid date (today through 30 days ahead) and one of `morning`, `afternoon`, or `evening`; request explicit confirmation; then synchronously wait for the TMS reattempt write using a stable conversation-scoped idempotency key. Repeated confirmations cannot schedule another write. STOP closes the conversation and prevents model/write calls. Other action outcomes are not implemented in this phase.
-
-## AWS Bedrock (local connectivity test)
-
-Spring AI uses the Bedrock Converse starter with model profile `global.anthropic.claude-haiku-4-5-20251001-v1:0`; override it with `BEDROCK_MODEL_ID` if needed. The AWS region comes from `AWS_REGION` (default `us-east-1`). Authentication uses the AWS SDK default credential provider chain, such as a local AWS profile, environment credentials, or an attached IAM role. No access keys are read from application properties or stored in `.env.example`. The identity must be permitted to invoke the Bedrock model/inference profile, and the account/model access and profile-region availability must be enabled in AWS.
-
-Local-only `POST /api/dev/ai/test` accepts a JSON body containing a `prompt` and returns the model response and selected model. It explicitly invokes Bedrock and therefore consumes model usage/credits; it is not called during automated tests. Automated AI tests mock the Spring AI service/model and make no AWS requests. Do not send customer PII or secrets to this diagnostic route.
-
-## Checks
-
-From `backend/`, run backend tests:
+Then start the backend:
 
 ```powershell
-mvn test
+$env:SPRING_PROFILES_ACTIVE = "postgres"
+$env:SERVER_PORT = "8081"
+
+mvn -f backend/pom.xml spring-boot:run
 ```
 
-From `frontend/`, build the production bundle:
+Flyway applies database migrations. Hibernate validates the schema.
+
+SPRING_DATASOURCE_URL can be used to override the database URL.
+
+## Environment configuration
+
+See .env.example for supported configuration variables.
+
+Important variables:
+
+| Variable | Purpose |
+|---|---|
+| SPRING_PROFILES_ACTIVE | Database/runtime profile |
+| SERVER_PORT | Backend server port |
+| TMS_BASE_URL | TMS sandbox URL |
+| TMS_API_KEY | Default TMS credentials |
+| AWS_REGION | Authorized Bedrock region |
+| BEDROCK_MODEL_ID | Bedrock inference profile |
+| EVAL_ENABLED | Enable competition evaluation routes |
+| EVAL_ENCRYPTION_KEY | Stable evaluation encryption secret |
+| DELLIVERY_CUSTOMER_IDENTITY_SECRET | Stable customer identity secret |
+| DELLIVERY_OPS_ENABLED | Enable operations APIs |
+| DELLIVERY_CUSTOMER_CHAT_ENABLED | Enable customer chat |
+| DELLIVERY_REMINDER_ENABLED | Enable reminder scheduling |
+| DELLIVERY_REMINDER_WAITING_PERIOD | Reminder waiting period |
+| DELLIVERY_POLLING_ENABLED | Enable configured NDR polling |
+
+Environment files are templates and are not automatically loaded
+by Spring Boot.
+
+Use authorized AWS credentials through the AWS SDK default credential
+provider chain. Never commit actual credentials.
+
+### Generate local application secrets
+
+Generate separate random secrets for local development:
 
 ```powershell
+function New-AppSecret {
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+
+    try {
+        $rng.GetBytes($bytes)
+        return [Convert]::ToBase64String($bytes)
+    }
+    finally {
+        $rng.Dispose()
+    }
+}
+
+$env:EVAL_ENCRYPTION_KEY = New-AppSecret
+$env:DELLIVERY_CUSTOMER_IDENTITY_SECRET = New-AppSecret
+$env:EVAL_ENABLED = "true"
+```
+
+For persistent databases, securely retain the same secrets across
+restarts. Do not regenerate existing production secrets.
+
+Configure all required environment variables before starting
+the backend.
+
+## Evaluation API
+
+The competition evaluation endpoints preserve the required contracts.
+
+### Start conversation
+
+POST /api/eval/conversations
+
+Request:
+
+```json
+{
+  "awb": "<sandbox-awb>",
+  "tms_api_key": "<your-sandbox-api-key>"
+}
+```
+
+Response:
+
+```json
+{
+  "conversation_id": "<conversation-uuid>",
+  "messages": [
+    {
+      "text": "<reason-specific-opening-message>"
+    }
+  ]
+}
+```
+
+### Send customer message
+
+POST /api/eval/conversations/{conversation_id}/messages
+
+Request:
+
+```json
+{
+  "text": "Please deliver my parcel tomorrow morning."
+}
+```
+
+Response:
+
+```json
+{
+  "messages": [
+    {
+      "text": "<assistant-response>"
+    }
+  ]
+}
+```
+
+Confirmed business actions wait for the TMS write-back outcome
+before returning the corresponding response.
+
+Treat conversation IDs as sensitive access capabilities.
+
+## Evaluator access and demo instructions
+
+1. Obtain a valid Dellivery TMS sandbox tenant API key.
+2. Create or select an eligible open NDR shipment.
+3. Start a conversation using the evaluation API.
+4. Open the live operations console.
+5. Sign in using the same registered sandbox tenant API key.
+6. Select the conversation.
+7. Generate a private customer chat link.
+8. Open the customer chat and submit a delivery instruction.
+9. Confirm the proposed action.
+10. Inspect the conversation, shipment timeline and updated metrics.
+
+The application does not publish shared production credentials.
+Customer chat links must only be shared with the intended recipient.
+
+## Example conversation
+
+Customer:
+
+    Please deliver my parcel tomorrow morning.
+
+Agent:
+
+    Requests confirmation of the calculated date and morning slot.
+
+Customer:
+
+    Yes.
+
+Agent:
+
+    Reports the outcome after the TMS write-back is confirmed.
+
+The application validates delivery dates, supported slots and
+workflow state before performing the mutation.
+
+A successful reattempt request is not proof of actual delivery.
+
+## Testing
+
+### Backend automated tests
+
+From the repository root:
+
+```powershell
+mvn -f backend/pom.xml clean test
+```
+
+### Frontend production build
+
+```powershell
+Set-Location frontend
 npm run build
 ```
 
-Prerequisites: JDK 21, Maven 3.6.3 or later, Node.js 20.19+ (or 22.12+), and npm. PostgreSQL is only needed when using the `postgres` profile.
+### Python evaluation tests
 
-## Current scope
+From the repository root:
 
-This phase implements the initial reattempt conversation path, but not remaining NDR outcomes, persistent business-action reconciliation beyond the existing idempotency ledger, or an operational dashboard. Polling remains explicitly disabled unless configured.
+```powershell
+Set-Location evaluation
+python -m unittest discover -s tests
+```
+
+### Evaluation runner
+
+From the evaluation directory:
+
+```powershell
+$env:EVAL_BACKEND_URL = "https://dellivery-ai-backend.onrender.com"
+$env:EVAL_TIMEOUT_SECONDS = "180"
+$env:EVAL_REQUEST_INTERVAL = "3"
+
+python runner.py --dataset datasets/smoke.json --limit 1
+```
+
+The default runner mode previews scenarios without live execution.
+
+To execute one live sandbox scenario:
+
+```powershell
+python runner.py --dataset datasets/smoke.json --limit 1 --execute
+```
+
+Live execution creates sandbox test data and may consume Bedrock usage.
+
+Additional address scenarios are available in datasets/address.json.
+
+## Verified results
+
+| Verification | Recorded result |
+|---|---|
+| Java automated tests | 188 passed |
+| Python automated tests | 71 passed |
+| Total automated tests | 259 passed |
+| Custom live evaluation scenarios | 12 passed |
+| Production evaluation smoke scenario | Passed |
+| Production smoke assertions | 23 passed |
+| PostgreSQL migrations | 11 successful |
+| Frontend production build | Successful |
+| Customer chat workflow | Verified |
+| Human takeover and release | Verified |
+| Customer token revocation | Verified |
+| Production health endpoints | UP |
+| Frontend error recovery | Locally verified |
+| Git history secret scan | No leaks detected in latest recorded scan |
+
+The automated test counts are from the recorded backend and Python
+regression runs. The frontend build and browser recovery checks
+were performed separately.
+
+The complete official 300-conversation dataset has not been executed.
+
+## Security
+
+- Tenant-scoped data access.
+- Server-side authorization for operations requests.
+- AES-GCM encryption for persisted evaluator credentials.
+- Hashed customer session tokens.
+- Persistent customer opt-out suppression.
+- PII masking and structured AI intent classification.
+- Deterministic authorization of business actions.
+- No AI-generated refund or discount authorization.
+- Stable idempotency keys for TMS writes.
+- Generic production error responses.
+- Local-only development diagnostics.
+- Git history secret scanning.
+
+See docs/security-audit.md for reviewed scanner findings.
+
+Automated masking and secret scanning reduce risk but do not
+guarantee the absence of every possible sensitive data exposure.
+
+## Deployment
+
+The production application uses:
+
+- Vercel for the React frontend.
+- Render for the Dockerized Spring Boot backend.
+- Neon for persistent PostgreSQL storage.
+- AWS Bedrock for AI inference.
+- Dellivery TMS sandbox for delivery operations.
+
+The frontend uses relative API paths. Vercel rewrites these
+requests to the deployed backend.
+
+Production credentials are configured in the backend hosting
+environment and are not included in the frontend bundle.
+
+## Operational metrics
+
+The operations console presents case counts, workflow outcomes,
+escalations and related operational indicators.
+
+Successful sandbox write-backs are not equivalent to actual
+delivery recovery or verified financial savings.
+
+A real pilot should measure:
+
+- NDR-to-RTO rate.
+- Actual reattempt delivery success.
+- Median resolution time.
+- Customer response rate.
+- Escalation and opt-out rates.
+- Cost per confirmed successful rescue.
+
+## Known limitations
+
+- Customer messaging uses a web chat, not the production WhatsApp API.
+- Human takeover pauses automation; operator outbound messaging
+  is not implemented.
+- Background NDR polling is disabled in the deployed configuration.
+- The optional poller targets one configured tenant.
+- Reminder delivery is represented through the application conversation,
+  not an external messaging channel.
+- Language detection and PII masking are heuristic.
+- Rate limiting is currently coordinated within one backend instance.
+- The complete official evaluation dataset remains untested.
+- Sandbox payment links are not real payment processing.
+- Free-tier hosting may introduce cold starts and availability limits.
+- Actual delivery recovery and financial savings require a real pilot.
+
+## AI assistance disclosure
+
+AI-assisted development tools, including ChatGPT and GitHub Copilot,
+were used for implementation planning, code assistance, debugging,
+test design and documentation.
+
+Implementation decisions, integration, execution and verification
+were performed as part of the solo development workflow.
+
+## Future improvements
+
+- Production WhatsApp integration.
+- Human operator messaging.
+- Brand-specific resolution policies.
+- Distributed rate limiting and reconciliation.
+- Expanded multilingual evaluation.
+- Voice-based customer assistance.
+- Actual delivery outcome tracking.
+- Cost-per-rescue reporting.
+
+## Author
+
+Yashkumar Senma
+
+Solo competition project - December 2026.

@@ -1,32 +1,107 @@
-# Dellivery NDR rescue — discovery note
+﻿# Dellivery NDR Rescue - Discovery Note
 
-## Users and current workflow
-Dellivery handles deliveries for about 2,000 D2C brands. About 18% of COD shipments fail on the first attempt (non-delivery report/NDR). The 40-person NDR desk in Gurugram calls customers from spreadsheets and reaches approximately 35%, often after a return has already been initiated. Each RTO costs a brand ₹150–₹200 in two-way freight. Customers need convenient communication in their language; NDR desk agents need context and a takeover mechanism; couriers need accurate instructions from the TMS; operations leadership and brands need measurable results. The TMS team needs predictable traffic and no duplicate re-attempts.
+## 1. Business problem and users
 
-## Four-week pilot goals and measurement
-- Initiate customer contact within 30 minutes of the failed delivery (measure attempted_at → first outbound message; monitor late cases separately).
-- Reduce pilot-brand NDR-to-RTO rate from 31% to below 24% (confirmed RTOs / eligible NDR shipments; compare like-for-like cohorts over a fixed follow-up window).
-- Achieve re-attempt success above 70% (delivered shipments / matured re-attempted shipments).
-- Median resolution time under two hours (first contact → confirmed terminal outcome; show unresolved cases separately).
-- Monitor contacted, resolved, rescue-action rate, actual successful rescues, escalation and opt-out rates; count each shipment once per cohort. Track API errors, duplicates, reminder counts and serviceability failures. Report cost per actual rescue, and separately the cost per successful rescue action when delivery data is unavailable. Finance requires justification above ₹10 per rescue.
+Dellivery serves approximately 2,000 D2C brands. Around 18%
+of COD shipments fail on the first delivery attempt.
 
-## Five-day MVP scope
-Poll the paginated TMS NDR feed, optionally accept webhook notifications, deduplicate by tenant and NDR ID, and create one conversation per event. Use a web customer chat in English, Hindi, Hinglish and Tamil (default to the supplied preference or English; adapt to replies). Handle the five supplied NDR reasons: unreachable, address issue, requested future delivery, refusal and COD not ready. Collect and explicitly confirm the requested change before writing it: delivery day and slot; house/flat address, city, landmark and serviceable six-digit pincode; prepaid switch; or return when the customer confirms refusal/not ordered. Never guess missing details. If prepaid is requested, use TMS to initiate the change; TMS sends the payment link. Send one reminder after 30 minutes of initial silence and escalate after another 30 minutes without a reply (proposed timing, pending client review). Close abusive conversations politely without write-back. Explicit STOP triggers the opt-out operation, a single acknowledgement and suppression of further outreach.
+The 40-person NDR desk in Gurugram manually contacts customers
+using spreadsheets, reaching approximately 35%. Each RTO
+costs brands INR 150-200 in two-way freight.
 
-Build a live ops queue with filters, conversations, takeover, shipment timeline and metrics. Include exact evaluator hooks, reliable per-key rate limiting, safe retries, persisted idempotency keys and reconciliation for uncertain write responses. Preserve outcome history and secure customer data. Validate against the 300 supplied conversations and an isolated sandbox tenant.
+Customers need convenient multilingual communication.
+NDR agents need conversation context and human takeover.
+Couriers need accurate TMS instructions, while operations
+leaders and brands need measurable outcomes.
 
-## Non-scope and trade-offs
-No production WhatsApp, real customer messaging, refund/discount authorization, payment processing, logistics routing changes, autonomous calls, or actual brand onboarding. Web chat demonstrates channel behavior; actual delivery confirmation depends on TMS visibility. Start with polling and a bounded single-instance deployment; add webhook hints, multi-instance coordination and voice only after mandatory flows work. Do not claim an address change or prepaid switch guarantees delivery. Treat a rescue action as a proxy until delivery is confirmed.
+## 2. Proposed four-week pilot goals
 
-## Risks and mitigations
+| Metric | Proposed target |
+|---|---|
+| First customer contact | Within 30 minutes |
+| NDR-to-RTO rate | Reduce from 31% to below 24% |
+| Reattempt delivery success | Above 70% |
+| Median resolution time | Below two hours |
+| Cost per actual rescue | Justify costs above INR 10 |
+
+Track response rates, successful resolutions, escalations,
+opt-outs, API failures and duplicate actions.
+
+Compare equivalent shipment cohorts using consistent
+denominators and fixed follow-up windows.
+
+These are proposed pilot targets, not achieved results.
+
+## 3. MVP scope
+
+- Paginated TMS ingestion and tenant-scoped deduplication.
+- Customer web chat in English, Hindi, Hinglish and Tamil.
+- Reason-specific opening messages.
+- Reattempt scheduling with validated dates and slots.
+- Address correction with serviceable pincode validation.
+- Prepaid conversion using TMS-generated payment links.
+- Confirmed refusal and return-to-origin workflows.
+- Explicit confirmation before delivery mutations.
+- One reminder, polite abuse handling and STOP suppression.
+- Operations dashboard, case filters, timeline and takeover.
+- Exact evaluator API contracts.
+- Persistent idempotency, bounded retries and rate limiting.
+
+The AI interprets customer intent. Deterministic business
+rules authorize external actions.
+
+## 4. Risks and mitigations
+
 | Risk | Mitigation |
 |---|---|
-| TMS 500s, dropped responses, 30/min/key quota | Shared per-key limiter, Retry-After, backoff/jitter, paginated polling; stable idempotency key persisted before writes, reconcile uncertain outcomes and escalate if needed. |
-| Duplicate courier assignments | Serialize actions per shipment; reuse the exact key and payload on retries, never create another write for an uncertain result. |
-| Incorrect date or address | Validate today to +3 days in IST, excluding Sunday, allowed slots, six-digit and serviceable pincode; confirm details; retain partial corrections. |
-| Language ambiguity and hallucination | Structured intent extraction, deterministic policy checks and localized templates; clarify rather than infer uncertain changes. |
-| PII exposure and unsolicited contact | Keep raw address extraction local; mask names, phone numbers, addresses and identifiers before LLM calls/logging; secure storage, access control; persistent STOP suppression across conversations; no refund/discount/free-delivery promises. |
-| Missing notifications or nonresponse | Poll even with webhooks; exactly one reminder, then human handoff; record queue age and outreach state. |
-| Pilot overclaims | Distinguish successful writes, actual deliveries and RTO avoidance; use consistent denominators and observe mature cohorts. |
+| TMS failures and 30/min/key quota | Rate limiting, bounded retries and backoff |
+| Duplicate writes | Persistent action keys and payload validation |
+| Incorrect delivery instructions | Explicit confirmation and deterministic validation |
+| Invalid address | Local address collection and pincode serviceability |
+| AI hallucination | Structured classification and localized responses |
+| PII exposure | Heuristic masking, encryption and access controls |
+| Unsolicited outreach | Persistent customer opt-out suppression |
+| Misleading pilot metrics | Separate successful writes from actual deliveries |
 
-Sources: Dellivery pilot pack v1.1 (client brief, kickoff transcript, NDR events, sample conversations); TMS sandbox documentation. Reminder timing and initial language fallback are design assumptions, not client-specified timings.
+## 5. Final implementation alignment
+
+As of December 25, 2026:
+
+The customer web chat, operations console, resolution workflows,
+persistent idempotency, human takeover and evaluator hooks
+are implemented and deployed.
+
+The configurable reminder defaults to two hours rather than
+the originally proposed 30-minute interval.
+
+Production polling is disabled. Automatic escalation after
+a second silence interval, webhook ingestion and complete
+uncertain-write reconciliation remain incomplete.
+
+Recorded verification includes 259 automated tests and
+12 successful custom live scenarios.
+
+The complete official 300-conversation dataset has not
+been executed.
+
+## 6. Non-scope and future work
+
+Production WhatsApp integration, actual payment processing,
+refunds, discounts, autonomous calls, logistics routing
+changes and real brand onboarding are outside the MVP.
+
+Future work includes brand-specific policies, distributed
+rate limiting, voice support and actual delivery tracking.
+
+Successful TMS write-backs do not prove actual delivery
+recovery or financial savings.
+
+## Sources
+
+Dellivery pilot pack v1.1: client brief, kickoff transcript,
+NDR events and sample conversations; TMS sandbox documentation.
+
+Reminder timing and initial language fallback are design
+assumptions rather than client-specified requirements.
+
+See README.md and ARCHITECTURE.md for implementation details.
