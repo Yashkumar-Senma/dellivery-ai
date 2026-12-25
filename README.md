@@ -526,3 +526,11 @@ were performed as part of the solo development workflow.
 Yashkumar Senma
 
 Solo competition project - December 2026.
+
+## Evaluator quick start
+
+Judges and reviewers can create an isolated sandbox tenant,
+initialize an NDR conversation and access the deployed
+application without shared credentials.
+
+See the [Evaluator Quick Start](docs/evaluator-quickstart.md).
