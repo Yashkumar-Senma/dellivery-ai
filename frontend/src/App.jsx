@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+﻿import { lazy, Suspense } from 'react';
+import ErrorBoundary from './components/ErrorBoundary';
 
 import {
   HashRouter,
@@ -147,10 +148,12 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <HashRouter>
-        <AppRoutes />
-      </HashRouter>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <HashRouter>
+          <AppRoutes />
+        </HashRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
